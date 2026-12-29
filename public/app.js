@@ -8,7 +8,7 @@ const MONTHS = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'jul
 const mName = (m) => MONTHS[Number(m.slice(5, 7)) - 1];
 const mYear = (m) => `${mName(m)} de ${m.slice(0, 4)}`;
 const dShort = (d) => `${d.slice(8)}/${d.slice(5, 7)}`;
-const METHODS = ['Pix', 'Débito', 'Dinheiro', 'Boleto', 'Transferência'];
+const METHODS = ['Pix', 'Crédito', 'Débito', 'Dinheiro', 'Boleto', 'Transferência'];
 const TABS = {
   resumo: ['Resumo', 'Resumo', 'chart'], lancamentos: ['Lançamentos', 'Lançamentos', 'list'], contas: ['Contas e cartões', 'Contas', 'wallet'], fixos: ['Fixos', 'Fixos', 'repeat'], planejar: ['Planejamento', 'Planejar', 'target'],
   analise: ['Análise', 'Análise', 'pie'], parcelas: ['Parcelas', 'Parcelas', 'layers'], dicas: ['Dicas', 'Dicas', 'bulb'],
@@ -939,7 +939,32 @@ const accountPick = (id, name = 'account_id') => `<select name="${name}">${optio
 // Um só campo para conta ("a1") ou cartão ("c1").
 const sourcePick = (x) => `<select name="source">${option('', 'Não informar', !x.account_id && !x.card_id)}${S.accounts.length ? `<optgroup label="Contas">${S.accounts.map((a) => option(`a${a.id}`, a.name, !x.card_id && a.id === x.account_id)).join('')}</optgroup>` : ''}${S.cards.length ? `<optgroup label="Cartões de crédito">${S.cards.map((c) => option(`c${c.id}`, c.name, c.id === x.card_id)).join('')}</optgroup>` : ''}</select>`;
 const sourceOf = (v) => ({ account_id: v[0] === 'a' ? Number(v.slice(1)) : null, card_id: v[0] === 'c' ? Number(v.slice(1)) : null });
-const methodPick = (m) => `<select name="method">${[...new Set([...METHODS, m].filter(Boolean))].map((x) => `<option ${x === m ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>`;
+const methodField = (m) => field('Forma de pagamento', `<select name="method">${[...new Set([...METHODS, m].filter(Boolean))].map((x) => `<option ${x === m ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select><span class="muted small" id="mhint" aria-live="polite" hidden></span>`);
+// Crédito e cartão andam juntos: escolher um ajusta o outro, para a compra cair na fatura certa.
+function linkCredit(form) {
+  const { source, method } = form, hint = $('#mhint', form), isCard = () => source.value[0] === 'c';
+  let account = isCard() ? (S.accounts[0] ? `a${S.accounts[0].id}` : '') : source.value, before = isCard() || method.value === 'Crédito' ? 'Pix' : method.value;
+  const show = () => {
+    const card = cardOf(sourceOf(source.value).card_id);
+    hint.textContent = card ? `Vai para a fatura do ${card.name}.` : method.value === 'Crédito' && !S.cards.length ? 'Para controlar a fatura, cadastre o cartão em Contas e cartões.' : '';
+    hint.hidden = !hint.textContent;
+  };
+  const move = (v) => { if (source.value !== v) { source.value = v; source.dispatchEvent(new Event('change', { bubbles: true })); } };
+  if (isCard()) method.value = 'Crédito';
+  show();
+  source.addEventListener('change', () => {
+    if (isCard()) method.value = 'Crédito';
+    else if (method.value === 'Crédito' && S.cards.length) method.value = before;
+    show();
+  });
+  // Guarda a conta escolhida pela pessoa, para voltar a ela se sair do crédito.
+  source.addEventListener('input', () => { if (!isCard()) account = source.value; });
+  method.addEventListener('change', () => {
+    if (method.value === 'Crédito') { if (!isCard()) move(S.cards.length ? `c${S.cards[0].id}` : ''); }
+    else { before = method.value; if (isCard() || !source.value) move(account); }
+    show();
+  });
+}
 
 // Máscara de valor: os números entram pelos centavos (1, 12, 123 → 0,01, 0,12, 1,23).
 function maskMoney(e) {
@@ -1053,7 +1078,7 @@ function txForm(t, cardId) {
       + field('Descrição', input('description', x.description, `maxlength="120" autocomplete="off" ${req('Dê um nome, como Supermercado.')}`), 'wide')
       + field('Categoria', `<select name="category_id">${catOptions(x.kind, x.category_id)}</select>`) + field('Conta ou cartão', sourcePick(x))
       + bucketPick(x, t?.parcels ? 'Vale para todas as parcelas.' : t?.recurring_id ? 'Vale só para este mês. Para mudar todos, edite em Fixos.' : '')
-      + field('Forma', methodPick(x.method)) + field('<span id="invl">Fatura que vence em</span>', input('invoice', x.card_id && t ? t.month : '', `type="month" ${req('Escolha o mês da fatura.')}`))
+      + methodField(x.method) + field('<span id="invl">Fatura que vence em</span>', input('invoice', x.card_id && t ? t.month : '', `type="month" ${req('Escolha o mês da fatura.')}`))
       + (t ? '' : `<div class="seg wide" role="group" aria-label="Pagamento">${[['vista', 'À vista'], ['parcelado', 'Parcelado']].map(([v, l], i) => `<label><input type="radio" name="plan" value="${v}" ${i ? '' : 'checked'}>${l}</label>`).join('')}</div>
         <div class="wide plan" id="plan" hidden>${field('Número de parcelas', input('parcels', 2, `type="number" inputmode="numeric" min="2" max="120" ${req('Informe as parcelas.')}`))}${field('O valor informado é', '<select name="each"><option value="">O total da compra</option><option value="1">De cada parcela</option></select>')}${field('Lançar a partir da parcela', input('start', 1, `type="number" inputmode="numeric" min="1" max="120" ${req('Informe a parcela.')}`))}<p class="muted small" style="align-self:end;padding-bottom:10px">Se a compra já está em andamento, coloque a próxima parcela a pagar.</p><p class="plan-sum" id="psum" aria-live="polite"></p></div>`)
       + `<label class="check" style="align-self:end;padding:8px 0"><input type="checkbox" name="paid" ${x.paid ? 'checked' : ''}>Já foi pago ou recebido</label>`,
@@ -1067,7 +1092,7 @@ function txForm(t, cardId) {
   const start = () => (plan() ? Math.max(1, Number(form.start.value) || 1) : 1);
   const syncCard = (reset) => {
     const card = cardOf(sourceOf(form.source.value).card_id);
-    form.method.parentElement.hidden = form.paid.parentElement.hidden = !!card;
+    form.paid.parentElement.hidden = !!card;
     form.invoice.parentElement.hidden = !card;
     if (card && reset && form.date.value) form.invoice.value = addMonths(invoiceMonth(card, form.date.value), start() - 1);
     syncPlan();
@@ -1090,6 +1115,7 @@ function txForm(t, cardId) {
   }
   syncCard(!t);
   form.source.addEventListener('change', () => syncCard(true));
+  linkCredit(form);
   form.date.addEventListener('change', () => syncCard(true));
   if (!t) {
     // Sem data informada pela pessoa, recua a data para a parcela escolhida cair no mês atual.
@@ -1115,7 +1141,7 @@ function recurringForm(r) {
     body: kindPick(x.kind) + field('Descrição', input('description', x.description, `maxlength="120" autocomplete="off" ${req('Dê um nome, como Supermercado.')}`), 'wide')
       + field('Valor por mês (R$)', amount(x.amount)) + field('Quando cai', `<select name="rule">${option('fixo', 'Dia fixo do mês', !x.business_day)}${option('util', 'Dia útil do mês', !!x.business_day)}</select>`)
       + field('<span id="dlabel">Dia do mês</span>', input('day', x.day, `type="number" inputmode="numeric" min="1" max="31" ${req('Informe o dia.')}`))
-      + field('Categoria', `<select name="category_id">${catOptions(x.kind, x.category_id)}</select>`) + field('Conta ou cartão', sourcePick(x)) + field('Forma', methodPick(x.method)) + bucketPick(x)
+      + field('Categoria', `<select name="category_id">${catOptions(x.kind, x.category_id)}</select>`) + field('Conta ou cartão', sourcePick(x)) + methodField(x.method) + bucketPick(x)
       + field('Primeiro mês', input('start_month', x.start_month, `type="month" ${req('Escolha o mês.')}`)) + field('Último mês (opcional)', input('end_month', x.end_month, 'type="month"'))
       + '<p class="muted small wide" id="dates" aria-live="polite" hidden></p>'
       + (r ? '<p class="muted small wide">A mudança vale para os lançamentos em aberto deste mês em diante. O que já foi pago não muda.</p>' : ''),
@@ -1123,9 +1149,7 @@ function recurringForm(r) {
     buttons: r ? [{ label: 'Excluir', danger: true, done: 'Excluído.', run: () => api('DELETE', `recurring/${r.id}`) }] : [],
   });
   if (x.bucket) form.dataset.bucket = '1';
-  const sync = () => { form.method.parentElement.hidden = form.source.value[0] === 'c'; };
-  sync();
-  form.source.addEventListener('change', sync);
+  linkCredit(form);
   // Mostra as datas calculadas para a pessoa conferir antes de salvar.
   let asked = 0;
   const syncDay = async () => {

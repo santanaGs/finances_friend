@@ -177,6 +177,7 @@ button.act { padding: 6px 10px; background: none; color: var(--accent); } button
 .filters { display: flex; gap: 10px; flex-wrap: wrap; }
 .filters input { flex: 1 1 220px; }
 input:not([type=checkbox], [type=radio], [type=file]), select { background: var(--surface); border: 1px solid var(--axis); border-radius: 10px; padding: 8px 12px; min-height: 44px; min-width: 0; }
+#mhint { font-weight: 400; }
 input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--accent); flex: none; }
 [aria-invalid=true] { border-color: var(--bad) !important; box-shadow: 0 0 0 1px var(--bad); }
 

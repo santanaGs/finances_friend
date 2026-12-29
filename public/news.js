@@ -3,6 +3,9 @@
 // quem estiver com o site aberto recebe o aviso para atualizar e, depois, vê a lista uma vez.
 // O quarto campo de um item, opcional, põe um botão que leva à tela (veja NEWS_GO em app.js).
 const NEWS = [
+  { v: 6, date: '29 de dezembro de 2026', items: [
+    ['card', 'Crédito na forma de pagamento', 'Ao escolher Crédito, a compra vai para a fatura do seu cartão.'],
+  ] },
   { v: 5, date: '29 de dezembro de 2026', items: [
     ['pie', 'Divida o salário do seu jeito', 'Escolha suas próprias porcentagens ou use sem limites. Dá para mudar quando quiser, em Planejamento.', 'divisao'],
   ] },
