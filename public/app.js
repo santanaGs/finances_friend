@@ -15,6 +15,7 @@ const TABS = {
 };
 // Ícones de traço único, 24×24, sempre decorativos: o texto ao lado dá o significado.
 const ICONS = {
+  menu: 'M4 6h16M4 12h16M4 18h16',
   piggy: 'M4 12a6 6 0 0 1 6-6h4l3-2v4a6 6 0 0 1 2 3h2v4h-2a6 6 0 0 1-2 2v3h-3v-2h-4v2H7v-3a6 6 0 0 1-3-5zM10 9.500h3M16 11h.01',
   lock: 'M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4M12 15v2',
   bulb: 'M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.500c.7.700 1 1.500 1 2.500h6c0-1 .300-1.800 1-2.500A6 6 0 0 0 12 3z', alert: 'M12 4L2.500 20h19zM12 10v4M12 17h.01', out: 'M14 4h6v6M20 4l-9 9M18 14v6H4V6h6',
@@ -212,11 +213,21 @@ const paidButton = (t) => {
   return `<button class="act" data-paid="${t.id}" aria-pressed="${!!t.paid}" aria-label="${t.paid ? `${esc(t.description)}: ${word}. Desmarcar` : `Marcar ${esc(t.description)} como ${word}`}">${t.paid ? `${ic('check')}${word[0].toUpperCase()}${word.slice(1)}` : `Marcar ${word}`}</button>`;
 };
 
+// No celular a barra comporta 5 itens: as telas principais e o botão que abre o menu com todas.
+const MAIN_TABS = ['resumo', 'lancamentos', 'contas', 'planejar'];
+const tabLinks = () => Object.entries(TABS).map(([k, [l, s, i]]) => `<a href="#${k}/${month}" data-tab="${k}" class="${MAIN_TABS.includes(k) ? '' : 'extra'}" aria-label="${l}" ${k === tab ? 'aria-current="page"' : ''}>${ic(i)}<span class="l">${l}</span><span class="s">${s}</span></a>`).join('');
+function openMenu() {
+  const m = $('#menu');
+  m.innerHTML = `<div class="drawer"><div class="head"><p class="brand">Meus gastos</p><button data-act="closeMenu" aria-label="Fechar menu">${ic('x')}</button></div><nav aria-label="Todas as seções">${tabLinks()}</nav><div class="look"><p class="muted small">Aparência</p>${themePick('tema-menu', true)}</div></div>`;
+  m.showModal();
+  ($('[aria-current]', m) || m).focus();
+}
+
 function render() {
   // Redesenhar troca os elementos; guarda qual estava em foco para devolver o foco a ele.
   const f = document.activeElement;
   const key = f && !f.closest('dialog') && Object.entries(f.dataset || {}).filter(([k]) => k !== 'tip').map(([k, v]) => `[data-${k.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}="${CSS.escape(v)}"]`).join('');
-  $('#tabs').innerHTML = Object.entries(TABS).map(([k, [l, s, i]]) => `<a href="#${k}/${month}" data-tab="${k}" aria-label="${l}" ${k === tab ? 'aria-current="page"' : ''}>${ic(i)}<span class="l">${l}</span><span class="s">${s}</span></a>`).join('');
+  $('#tabs').innerHTML = `${tabLinks()}<button class="more ${MAIN_TABS.includes(tab) ? '' : 'on'}" data-act="menu" aria-haspopup="dialog">${ic('menu')}Menu</button>`;
   $('#title').textContent = TABS[tab][0];
   $('#new').innerHTML = `${ic('plus')}<span>${tab === 'parcelas' ? 'Nova<span class="wide-only"> compra parcelada</span>' : 'Novo<span class="wide-only"> lançamento</span>'}</span>`;
   $('#new').setAttribute('aria-label', tab === 'parcelas' ? 'Nova compra parcelada' : 'Novo lançamento');
@@ -373,7 +384,7 @@ function tourSteps(first) {
     { title: 'No cartão, vale o mês da fatura', body: () => `<p>A compra conta no mês em que você paga a fatura, não no dia da compra.</p><div class="demo"><ol class="flow"><li><span class="muted">Você compra</span><b>20 de janeiro</b></li><li><span class="muted">Fatura fecha</span><b>25 de janeiro</b></li><li class="on"><span class="muted">Conta em</span><b>fevereiro</b></li></ol></div><p>Ao pagar, toque em <b>Pagar fatura</b>.</p>` },
     { title: 'Guarde uma cópia', body: () => points(
       point('shield', 'Limpar o navegador apaga tudo', 'Em Planejamento, toque em Baixar cópia de vez em quando. Ela também leva seus dados para outro aparelho.'),
-      point('chart', 'Onde ver o resto', 'No celular, Análise abre pelo Resumo, Parcelas por Contas, e Onde economizar e Dicas por Planejar.')) },
+      point('chart', 'Onde ver o resto', 'No celular, toque em Menu, na barra de baixo, para ver todas as telas.')) },
   ];
   const ready = { title: () => (income() ? 'Pronto, você já tem uma base' : 'Tudo pronto'), body: () => `${!splitParts() ? '<p>Você escolheu acompanhar sem limites. Dá para mudar em Planejamento.</p>' : income() ? `<p>Pela divisão ${splitName()}, por mês:</p><div class="demo">${values(income())}</div>` : '<p>Quando cadastrar seu salário, você verá aqui quanto vai para cada parte.</p>'}${points(
       point('plus', 'Lance seus gastos', splitParts() ? 'Toque no botão +. O sistema avisa se passar do limite.' : 'Toque no botão +. Você vê na hora quanto ainda sobra.'),
@@ -639,8 +650,6 @@ const views = {
       return row({ icon: kind === 'entrada' ? 'income' : CAT_ICONS[c.name] || 'tag', title: esc(c.name), late: over, meta: kind === 'entrada' ? '' : `${GROUPS[groupOf(c)][0]}. ` + (!c.budget ? 'Sem limite' : over ? `Passou ${money(v - c.budget)} do limite de ${money(c.budget)}` : `Limite de ${money(c.budget)}, restam ${money(c.budget - v)}`), value: money(v), attrs: `data-edit-category="${c.id}"` });
     }));
     return `${divisionPanel()}
-    <section class="panel narrow-only"><div class="head" style="margin:0"><div><h2>Onde economizar</h2><p class="muted small">Sugestões com os seus números, para chegar ao seu objetivo.</p></div><button data-tab="economizar">Ver sugestões</button></div></section>
-    <section class="panel narrow-only"><div class="head" style="margin:0"><div><h2>Dicas para se organizar</h2><p class="muted small">Por onde começar, com cursos e guias gratuitos.</p></div><button data-tab="dicas">Ver dicas</button></div></section>
     <section class="panel"><div class="head"><h2>Reserva de emergência</h2>${g ? `<div class="actions"><button data-edit-goal="${g.id}">Editar plano</button><button data-move="${g.id}">Guardar ou retirar</button></div>` : ''}</div>
       ${g ? `<div class="hero"><div class="stat"><span class="muted">Você está coberto por</span><b style="font-size:32px">${covers(g)}</b></div><div class="side"><span class="muted">Guardado</span><b>${money(g.saved)}</b><span class="muted small">de ${money(g.target)}</span></div></div>${progress(g)}<p class="muted small">${goalInfo(g)}. Plano: ${g.reserve_months} ${g.reserve_months === 1 ? 'mês' : 'meses'} de ${money(g.monthly_cost)}.</p>`
         : `<div class="empty">Dinheiro separado para imprevistos, como perder a renda ou um problema de saúde. O comum é guardar de 3 a 6 meses do que você gasta; quem tem renda variável costuma preferir de 6 a 12.<br><button data-act="reserve">${ic('shield')}Planejar minha reserva</button></div>`}
@@ -650,7 +659,6 @@ const views = {
     </section>
     <div class="cols"><section class="panel"><div class="head"><div><h2>Limites por categoria</h2><p class="muted small">${total ? `Seus limites somam ${money(total)} por mês.` : 'Clique em uma categoria para definir quanto quer gastar por mês.'} Valores de ${mName(month)}.</p></div><button data-act="category">${ic('plus')}Nova categoria</button></div>${cats('gasto')}</section>
       <div class="stack"><section class="panel"><div class="head"><h2>Categorias de entrada</h2></div>${cats('entrada')}</section>
-      <section class="panel narrow-only"><div class="head"><h2>Aparência</h2></div>${themePick('tema-painel')}<p class="muted small" style="margin-top:10px">No automático, acompanha o seu aparelho.</p></section>
       <section class="panel"><div class="head"><h2>Seus dados</h2></div><p><b>Não temos acesso a nenhum dado financeiro seu.</b></p><p class="muted" style="margin-top:4px">Tudo fica salvo só neste navegador e não aparece em outro aparelho. Se ele for limpo, tudo se perde, então baixe uma cópia de tempos em tempos.</p><div class="actions" style="justify-content:start;margin-top:14px"><button data-act="csv">Planilha de ${month.slice(0, 4)}</button><button data-act="backup">Baixar cópia</button><button data-act="restore">Restaurar cópia</button></div><details><summary>Usar em dois lugares</summary><ol class="steps"><li><span class="mark" aria-hidden="true">1</span><span>Onde estão os dados mais novos, toque em <b>Baixar cópia</b> e crie uma senha.</span></li><li><span class="mark" aria-hidden="true">2</span><span>Se for outro aparelho, envie o arquivo para ele.</span></li><li><span class="mark" aria-hidden="true">3</span><span>No outro lugar, em Planejamento, toque em <b>Restaurar cópia</b> e digite a senha.</span></li></ol><p class="muted small">Vale nos dois sentidos, entre o computador e o site. A cópia troca tudo, então use um lugar de cada vez.</p></details></section>${installPanel()}${newsPanel()}</div></div>`;
   },
 };
@@ -1029,7 +1037,7 @@ const field = (l, html, cls = '') => `<label class="${cls}">${l}${html}</label>`
 const input = (name, value, attrs = '') => `<input name="${name}" value="${esc(value)}" ${attrs}>`;
 const amount = (v, name = 'amount', rule = 'req') => input(name, moneyInput(v), `inputmode="numeric" placeholder="0,00" autocomplete="off" data-money="${rule}"`);
 const req = (msg) => `data-req="${msg}"`;
-// Barra lateral no computador (só ícones) e painel em Planejamento no celular.
+// Fica na barra lateral no computador e no menu no celular.
 const themePick = (name, icons) => `<div class="seg three ${icons ? 'icons' : ''}" role="radiogroup" aria-label="Tema">${[['auto', 'Automático', 'screen', 'Automático, igual ao aparelho'], ['light', 'Claro', 'sun', 'Claro'], ['dark', 'Escuro', 'moon', 'Escuro']].map(([v, l, i, full]) => `<label title="${full}"><input type="radio" name="${name}" value="${v}" data-tema ${v === Tema.get() ? 'checked' : ''} aria-label="${full}">${icons ? ic(i) : l}</label>`).join('')}</div>`;
 const kindPick = (k) => `<div class="seg wide">${[['gasto', 'Gasto'], ['entrada', 'Entrada']].map(([v, l]) => `<label><input type="radio" name="kind" value="${v}" ${v === k ? 'checked' : ''}>${l}</label>`).join('')}</div>`;
 const catOptions = (kind, id) => `<option value="">Sem categoria</option>${S.categories.filter((c) => c.kind === kind).map((c) => `<option value="${c.id}" ${c.id === id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}`;
@@ -1505,6 +1513,7 @@ const ACTS = {
   snooze: () => { localStorage.setItem('gastos-adiar', String(Date.now() + 7 * 864e5)); render(); },
   clear: () => { Object.assign(filter, { q: '', cat: '', kind: '' }); render(); },
   skipStep: () => { localStorage.setItem('gastos-pulei', JSON.stringify([...skipped(), nextStep()[1]])); render(); },
+  menu: openMenu, closeMenu: () => $('#menu').close(),
   closing: (d) => guard(closingForm(d.closed)), skipClosing: (d) => { localStorage.setItem('gastos-fechou', d.closed); render(); },
   keepLeft: (d) => { $('#dialog').close(); moveForm(S.goals.find((g) => g.id === Number(d.goal)), Number(d.cents)); },
   rule: () => ruleForm(), salary: () => salaryForm(),
@@ -1542,7 +1551,7 @@ document.addEventListener('click', (e) => {
   if (d.goto) { hideTip(); const p = el.closest('.plan-row'); tab = p && !S.installments.find((x) => x.group_id === p.dataset.plan).card_id ? 'lancamentos' : 'contas'; goMonth(d.goto); scrollTo(0, 0); return; }
   if (d.drop) { guard(api('DELETE', `tx/${d.drop}`, { following: true }).then(load).then(() => toast(`${d.name}: parcelas excluídas.`, undoDelete))); return; }
   if (d.paid) { guard(setPaid(Number(d.paid), el.getAttribute('aria-pressed') !== 'true')); return; }
-  if (d.tab) { if (e.ctrlKey || e.metaKey) return; e.preventDefault(); goTab(d.tab); }
+  if (d.tab) { if (e.ctrlKey || e.metaKey) return; e.preventDefault(); $('#menu').close(); goTab(d.tab); }
   else if (d.month) { hideTip(); goMonth(d.month); }
   else if (d.act) ACTS[d.act](d);
   else if (d.cat) { Object.assign(filter, { q: '', kind: 'gasto', cat: d.cat }); goTab('lancamentos'); }
@@ -1588,6 +1597,9 @@ $('#new').innerHTML = `${ic('plus')}<span>Novo<span class="wide-only"> lançamen
 $('#new').setAttribute('aria-label', 'Novo lançamento');
 $('#privacy').innerHTML = `${ic('lock')}<span>Não temos acesso aos seus dados financeiros. Eles ficam só neste aparelho.</span><button class="link" data-act="privacy">Entenda</button>`;
 $('#theme').innerHTML = themePick('tema', true);
+// Tocar fora do menu fecha; ao virar tela larga, a barra lateral assume.
+$('#menu').addEventListener('click', (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); });
+matchMedia('(max-width: 860px)').addEventListener('change', () => $('#menu').close());
 for (const [id, i] of [['prev', 'left'], ['next', 'right'], ['mprev', 'left'], ['mnext', 'right']]) $(`#${id}`).innerHTML = ic(i);
 $('#new').onclick = () => S && (tab === 'parcelas' ? ACTS.plan() : txForm());
 $('#mprev').onclick = () => goMonth(addMonths(month, -1));
@@ -1600,7 +1612,7 @@ addEventListener('visibilitychange', () => { if (!document.hidden && S && !$('#d
 addEventListener('online', checkVersion);
 setInterval(checkVersion, 15 * 60000);
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
-addEventListener('popstate', () => { readUrl(); $('#dialog').close(); guard(load()); });
+addEventListener('popstate', () => { readUrl(); $('#menu').close(); $('#dialog').close(); guard(load()); });
 $('#prev').onclick = () => goMonth(`${Number(month.slice(0, 4)) - 1}${month.slice(4)}`);
 $('#next').onclick = () => goMonth(`${Number(month.slice(0, 4)) + 1}${month.slice(4)}`);
 addEventListener('resize', () => { if (!S) return; if (tab === 'resumo') drawYear(); if (tab === 'analise') { drawMap(); drawStack(); } });

@@ -3,6 +3,9 @@
 // quem estiver com o site aberto recebe o aviso para atualizar e, depois, vê a lista uma vez.
 // O quarto campo de um item, opcional, põe um botão que leva à tela (veja NEWS_GO em app.js).
 const NEWS = [
+  { v: 8, date: '29 de dezembro de 2026', items: [
+    ['menu', 'Menu com todas as telas no celular', 'Toque em Menu, na barra de baixo, para abrir Fixos, Análise, Onde economizar, Parcelas e Dicas. A escolha entre claro e escuro também fica lá.'],
+  ] },
   { v: 7, date: '29 de dezembro de 2026', items: [
     ['pie', 'O que a compra muda', 'Ao lançar um gasto, veja antes de salvar como ficam a sobra dos próximos meses e os seus limites.'],
     ['target', 'Onde economizar', 'Uma tela nova mostra quanto falta para o seu objetivo e de onde pode sair o dinheiro.', 'economizar'],

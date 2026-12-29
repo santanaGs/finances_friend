@@ -49,7 +49,9 @@ nav a[aria-current] { background: var(--track); color: var(--accent); font-weigh
 nav a:focus-visible { outline-offset: -3px; }
 nav [data-tab=analise] { margin-top: 24px; }
 .narrow-only { display: none; }
-nav .s { display: none; }
+nav .s, .more { display: none; }
+#menu { width: min(300px, 84vw); max-width: none; height: 100dvh; max-height: none; margin: 0 0 0 auto; padding: 0; border-radius: 20px 0 0 20px; }
+.drawer { min-height: 100%; display: flex; flex-direction: column; padding: calc(16px + env(safe-area-inset-top)) 12px calc(20px + env(safe-area-inset-bottom)); } .drawer .head { margin: 0 0 12px; flex-wrap: nowrap; } .drawer .head button { width: 44px; padding: 0; background: none; } .drawer .brand { display: block; padding: 0 12px; } .drawer nav a { min-height: 48px; } .look { margin-top: auto; padding: 20px 12px 0; } .look p { margin-bottom: 8px; } .look .seg.icons label { min-height: 44px; }
 
 .page { min-width: 0; padding: 28px clamp(20px, 3vw, 40px) 64px; max-width: 1120px; width: 100%; margin: 0 auto; }
 header { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 16px; }
@@ -251,6 +253,7 @@ form.tour { display: block; } form.tour > header { margin: -8px 0 16px; gap: 24p
 
 @media (prefers-reduced-motion: no-preference) {
   dialog[open] { animation: rise 200ms ease-out; } #toast { animation: fade 160ms ease-out; }
+  #menu[open] { animation: slide 200ms ease-out; } @keyframes slide { from { transform: translateX(100%); } }
   @keyframes rise { from { opacity: 0; transform: translateY(12px); } }
   @keyframes fade { from { opacity: 0; } }
 }
@@ -261,11 +264,10 @@ form.tour { display: block; } form.tour > header { margin: -8px 0 16px; gap: 24p
   body { display: block; padding-bottom: calc(136px + env(safe-area-inset-bottom)); }
   aside { position: fixed; inset: auto 0 0; height: auto; display: block; overflow: visible; z-index: 20; background: var(--surface); border-top: 1px solid var(--grid); padding: 4px 4px calc(4px + env(safe-area-inset-bottom)); }
   .brand { display: none; } .narrow-only { display: block; }
-  nav { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; }
-  nav a { flex-direction: column; justify-content: center; gap: 2px; min-height: 56px; padding: 4px 0; font-size: 12px; }
-  /* No celular a barra comporta 5 itens; Parcelas abre por Contas, e Análise, pelo Resumo; Onde economizar e Dicas, por Planejar. */
-  nav [data-tab=parcelas], nav [data-tab=analise], nav [data-tab=economizar], nav [data-tab=dicas] { display: none; }
-  nav .l { display: none; } nav .s { display: inline; }
+  #tabs { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; }
+  #tabs a, .more { display: flex; flex-direction: column; justify-content: center; gap: 2px; min-height: 56px; padding: 4px 0; font-size: 12px; }
+  .more, .more:hover { background: none; color: var(--muted); font-weight: inherit; } .more.on { color: var(--accent); font-weight: 600; } .more.on .ic { background: var(--track); }
+  #tabs .extra, #tabs .l { display: none; } #tabs .s { display: inline; }
   .page { padding: 16px 16px 28px; }
   button, .link { min-height: 44px; }
   .strip, .wide-only { display: none; }
@@ -276,7 +278,7 @@ form.tour { display: block; } form.tour > header { margin: -8px 0 16px; gap: 24p
   #period { margin-bottom: 12px; } #now { flex: none; margin-right: -10px; }
   .stepper { flex: 1; background: var(--surface); border-radius: 12px; }
   #new { position: fixed; right: 16px; bottom: calc(80px + env(safe-area-inset-bottom)); z-index: 19; width: 56px; height: 56px; padding: 0; border-radius: 18px; box-shadow: 0 4px 16px rgb(8 14 30 / .28); } #new span { display: none; } #new .ic { width: 24px; height: 24px; }
-  main, .stack { gap: 12px; } .panel { padding: 20px 18px; } nav a[aria-current] { background: none; } nav a .ic { box-sizing: content-box; padding: 3px 14px; border-radius: 14px; transition: background-color var(--fast); } nav a[aria-current] .ic { background: var(--track); }
+  main, .stack { gap: 12px; } .panel { padding: 20px 18px; } #tabs a[aria-current] { background: none; } #tabs a .ic, .more .ic { box-sizing: content-box; padding: 3px 14px; border-radius: 14px; transition: background-color var(--fast); } #tabs a[aria-current] .ic { background: var(--track); }
   /* Valores secundários em linhas: nome à esquerda, valor à direita. */
   .hero .side { flex: 1 1 100%; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; text-align: left; } .hero .side b { font-size: 18px; } .hero .side .small { flex-basis: 100%; text-align: right; }
   .split { margin: 16px 0 10px; } .parts { display: grid; gap: 6px; margin-top: 12px; } .parts > div { display: flex; justify-content: space-between; align-items: center; gap: 12px; } .parts dd { font-size: 16px; }
