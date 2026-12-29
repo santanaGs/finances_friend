@@ -11,7 +11,7 @@ const dShort = (d) => `${d.slice(8)}/${d.slice(5, 7)}`;
 const METHODS = ['Pix', 'Crédito', 'Débito', 'Dinheiro', 'Boleto', 'Transferência'];
 const TABS = {
   resumo: ['Resumo', 'Resumo', 'chart'], lancamentos: ['Lançamentos', 'Lançamentos', 'list'], contas: ['Contas e cartões', 'Contas', 'wallet'], fixos: ['Fixos', 'Fixos', 'repeat'], planejar: ['Planejamento', 'Planejar', 'target'],
-  analise: ['Análise', 'Análise', 'pie'], simular: ['Simulação', 'Simulação', 'calc'], economizar: ['Onde economizar', 'Economizar', 'piggy'], parcelas: ['Parcelas', 'Parcelas', 'layers'], dividas: ['Dívidas', 'Dívidas', 'percent'], dicas: ['Dicas', 'Dicas', 'bulb'],
+  analise: ['Análise', 'Análise', 'pie'], parcelas: ['Parcelas', 'Parcelas', 'layers'], dividas: ['Dívidas', 'Dívidas', 'percent'], simular: ['Simulação', 'Simulação', 'calc'], economizar: ['Onde economizar', 'Economizar', 'piggy'], dicas: ['Dicas', 'Dicas', 'bulb'],
 };
 // Ícones de traço único, 24×24, sempre decorativos: o texto ao lado dá o significado.
 const ICONS = {
@@ -217,7 +217,10 @@ const paidButton = (t) => {
 
 // No celular a barra comporta 5 itens: as telas principais e o botão que abre o menu com todas.
 const MAIN_TABS = ['resumo', 'lancamentos', 'contas', 'planejar'];
-const tabLinks = () => Object.entries(TABS).map(([k, [l, s, i]]) => `<a href="#${k}/${month}" data-tab="${k}" class="${MAIN_TABS.includes(k) ? '' : 'extra'}" aria-label="${l}" ${k === tab ? 'aria-current="page"' : ''}>${ic(i)}<span class="l">${l}</span><span class="s">${s}</span></a>`).join('');
+// Telas parecidas dividem um item do menu e trocam entre si por dois botões no topo.
+const DUOS = [['Parcelas e dívidas', 'parcelas', 'dividas'], ['Economizar e dicas', 'economizar', 'dicas']];
+const duoOf = (k) => DUOS.find((d) => d.includes(k));
+const tabLinks = () => Object.entries(TABS).filter(([k]) => duoOf(k)?.[2] !== k).map(([k, [l, s, i]]) => [k, [duoOf(k)?.[0] || l, s, i]]).map(([k, [l, s, i]]) => `<a href="#${k}/${month}" data-tab="${k}" class="${MAIN_TABS.includes(k) ? '' : 'extra'}" aria-label="${l}" ${k === tab || duoOf(tab)?.[1] === k ? 'aria-current="page"' : ''}>${ic(i)}<span class="l">${l}</span><span class="s">${s}</span></a>`).join('');
 function openMenu() {
   const m = $('#menu');
   m.innerHTML = `<div class="drawer"><div class="head"><p class="brand">Meus gastos</p><button data-act="closeMenu" aria-label="Fechar menu">${ic('x')}</button></div><nav aria-label="Todas as seções">${tabLinks()}</nav><button class="item" data-act="install">${ic('device')}Adicionar app à tela inicial</button><div class="look"><p class="muted small">Aparência</p>${themePick('tema-menu', true)}</div></div>`;
@@ -234,6 +237,9 @@ function render() {
   $('#new').innerHTML = `${ic('plus')}<span>${tab === 'parcelas' ? 'Nova<span class="wide-only"> compra parcelada</span>' : 'Novo<span class="wide-only"> lançamento</span>'}</span>`;
   $('#new').setAttribute('aria-label', tab === 'parcelas' ? 'Nova compra parcelada' : 'Novo lançamento');
   document.title = `${TABS[tab][0]} · Meus gastos`;
+  const duo = duoOf(tab);
+  $('#duo').hidden = !duo;
+  $('#duo').innerHTML = duo ? duo.slice(1).map((k) => `<a href="#${k}/${month}" data-tab="${k}" ${k === tab ? 'aria-current="page"' : ''}>${TABS[k][0]}</a>`).join('') : '';
   $('#period').hidden = ['fixos', 'parcelas', 'dividas', 'dicas', 'simular'].includes(tab);
   $('#mname').textContent = mYear(month);
   $('#year').textContent = month.slice(0, 4);
@@ -497,8 +503,8 @@ const views = {
     const totals = new Map();
     for (const t of out) totals.set(t.category_id, (totals.get(t.category_id) || 0) + t.amount);
     const cats = [...totals].sort((a, b) => b[1] - a[1]);
-    // As 5 maiores, mais qualquer uma perto ou acima do limite.
-    const topCats = cats.filter(([id, v], i) => i < 5 || v >= 0.8 * (S.categories.find((c) => c.id === id)?.budget || Infinity));
+    // As 3 maiores, mais qualquer uma perto ou acima do limite.
+    const topCats = cats.filter(([id, v], i) => i < 3 || v >= 0.8 * (S.categories.find((c) => c.id === id)?.budget || Infinity));
     const max = Math.max(1, ...totals.values(), ...cats.map(([id]) => S.categories.find((c) => c.id === id)?.budget || 0));
     const toPay = sum(open) + dues.filter((i) => i.month === month).reduce((a, i) => a + i.open, 0);
     const paid = sum(out.filter((t) => t.paid));
@@ -508,8 +514,14 @@ const views = {
       const late = t.date < S.today;
       return `<li><span class="grow"><span class="t">${t.card ? `Fatura ${esc(t.card.name)}` : label(t)}</span><span class="small ${late ? 'late' : 'muted'}">${late ? 'Atrasada, venceu ' : ''}${dShort(t.date)}</span></span><span class="num">${money(t.card ? t.open : t.amount)}</span>${t.card ? `<button class="link" data-pay="${t.card.id}" data-invoice="${t.month}" aria-label="Pagar fatura ${esc(t.card.name)}">Pagar</button>` : `<button class="link" data-paid="${t.id}" aria-pressed="false" aria-label="Marcar ${esc(t.description)} como pago">Pagar</button>`}</li>`;
     };
-    // As 5 primeiras e todas as atrasadas ficam à vista.
-    const shown = Math.max(5, bills.filter((t) => t.date < S.today).length), rest = bills.slice(shown);
+    // As 3 primeiras e todas as atrasadas ficam à vista.
+    const shown = Math.max(3, bills.filter((t) => t.date < S.today).length), rest = bills.slice(shown);
+    const toDo = `<section class="panel o1"><div class="head"${bills.length ? '' : ' style="margin:0"'}><h2>Contas a pagar</h2>${bills.length ? '' : '<span class="muted small">Nada em aberto</span>'}</div>
+        ${bills.length ? `<ul class="steps bills">${bills.slice(0, shown).map(bill).join('')}</ul>${rest.length ? `<details class="more-list" data-plan="bills" ${openedPlans.has('bills') ? 'open' : ''}><summary>Mais ${rest.length} ${rest.length === 1 ? 'conta' : 'contas'}, ${money(rest.reduce((a, t) => a + (t.card ? t.open : t.amount), 0))}</summary><ul class="steps bills">${rest.map(bill).join('')}</ul></details>` : ''}` : ''}</section>`;
+    const where = `<section class="panel o3"><div class="head"><h2>Para onde vai o dinheiro</h2><button class="link" data-tab="analise">Ver análise</button></div>
+        ${cats.length ? topCats.map(([id, v]) => meter(id, v, max)).join('') + (cats.length > topCats.length ? `<button class="link" style="margin:4px 0 0 -10px" data-tab="analise">Ver mais ${cats.length - topCats.length} ${cats.length - topCats.length === 1 ? 'categoria' : 'categorias'}</button>` : '') : `<div class="empty">Nenhum gasto em ${mName(month)}. Comece pelas contas que se repetem, como aluguel e internet: você cadastra uma vez e elas aparecem todo mês.<br><button data-act="recurring">Cadastrar gasto fixo</button></div>`}
+      </section>`;
+    const side = divisionCard() + (reserve ? `<section class="panel o4"><div class="head" style="margin-bottom:4px"><h2>Reserva de emergência</h2><button class="link" data-tab="planejar">Ver</button></div><p><b>${covers(reserve)}</b> <span class="muted">de ${reserve.reserve_months} planejados</span></p>${progress(reserve)}</section>` : '');
     return `${firstSteps()}${closingNote()}${backupNote()}
     <section class="panel top">
       <div class="hero"><div><h2 class="muted" style="font-weight:500">${left < 0 ? 'Falta' : 'Sobra'} em ${mYear(month)}</h2><b>${money(Math.abs(left))}</b><span class="muted">${note}</span></div>
@@ -517,18 +529,7 @@ const views = {
       ${income || spent ? `<div class="split" aria-hidden="true">${parts.filter((p) => p[1] > 0).map((p) => `<i style="--c:${p[2]};flex:${p[1]} 0 0"></i>`).join('')}</div>` : ''}
       <dl class="parts"><div><dt class="plain">Entradas</dt><dd>${money(income)}</dd></div>${parts.slice(0, 2).map((p) => `<div><dt style="--c:${p[2]}">${p[0]}</dt><dd>${money(p[1])}</dd></div>`).join('')}</dl>
     </section>
-    ${divisionCard()}
-    <div class="cols">
-      <div class="stack"><section class="panel"><div class="head"><h2>Para onde vai o dinheiro</h2><button class="link" data-tab="analise">Ver análise</button></div>
-        ${cats.length ? topCats.map(([id, v]) => meter(id, v, max)).join('') + (cats.length > topCats.length ? `<button class="link" style="margin:4px 0 0 -10px" data-tab="analise">Ver mais ${cats.length - topCats.length} ${cats.length - topCats.length === 1 ? 'categoria' : 'categorias'}</button>` : '') : `<div class="empty">Nenhum gasto em ${mName(month)}. Comece pelas contas que se repetem, como aluguel e internet: você cadastra uma vez e elas aparecem todo mês.<br><button data-act="recurring">Cadastrar gasto fixo</button></div>`}
-      </section>
-      ${reserve ? `<section class="panel"><div class="head" style="margin-bottom:4px"><h2>Reserva de emergência</h2><button class="link" data-tab="planejar">Ver</button></div><p><b>${covers(reserve)}</b> <span class="muted">de ${reserve.reserve_months} planejados</span></p>${progress(reserve)}</section>` : ''}
-      </div>
-      <div class="stack"><section class="panel"><div class="head"><h2>Contas a pagar</h2></div>
-        ${bills.length ? `<ul class="steps bills">${bills.slice(0, shown).map(bill).join('')}</ul>${rest.length ? `<details class="more-list" data-plan="bills" ${openedPlans.has('bills') ? 'open' : ''}><summary>Mais ${rest.length} ${rest.length === 1 ? 'conta' : 'contas'}, ${money(rest.reduce((a, t) => a + (t.card ? t.open : t.amount), 0))}</summary><ul class="steps bills">${rest.map(bill).join('')}</ul></details>` : ''}` : '<p class="empty">Nada em aberto.</p>'}
-      </section>
-      </div>
-    </div>
+    ${side ? `<div class="cols home"><div class="stack">${toDo}${where}</div><div class="stack">${side}</div></div>` : toDo + where}
     <section class="panel"><div class="head"><h2>Entradas e gastos em ${month.slice(0, 4)}</h2><div class="legend"><span style="--c:var(--in)">Entradas</span><span style="--c:var(--out)">Gastos</span></div></div>
       <div id="chart"></div>
       <details><summary>Ver em tabela</summary><div class="scroll"><table><thead><tr><th>Mês</th><th class="num">Entradas</th><th class="num">Gastos</th><th class="num">Sobra</th></tr></thead><tbody>
@@ -571,7 +572,6 @@ const views = {
 
   dicas() {
     return `${tipsPanel()}
-    <section class="panel next"><div class="grow"><h2>Onde economizar</h2><p class="muted">Sugestões com os seus números, para chegar ao seu objetivo.</p></div><button data-tab="economizar">Ver sugestões</button></section>
     <section class="panel next"><div class="grow"><h2>Sair das dívidas</h2><p class="muted">Veja qual pagar primeiro e quando termina.</p></div><button data-tab="dividas">Montar meu plano</button></section>
     <div class="links">${LINKS.map(([title, items]) => `<section class="panel"><h2>${title}</h2><ul>${items.map(([t, from, info, url]) => `<li><a href="${url}" target="_blank" rel="noopener noreferrer"><b>${t}${ic('out')}</b><span class="small">${from}</span><span class="muted">${info}</span></a></li>`).join('')}</ul></section>`).join('')}</div>
     <p class="muted small">Os links abrem em outra aba e levam a sites de terceiros. Este sistema não tem ligação com eles. As dicas são regras gerais de educação financeira, não uma recomendação para o seu caso.</p>`;
@@ -775,7 +775,7 @@ function divisionPanel() {
 function divisionCard() {
   const { income, rows } = division();
   if (!income || !splitParts()) return '';
-  return `<section class="panel"><div class="head"><h2>Limites do seu salário</h2><button class="link" data-tab="planejar" aria-label="Ver limites, divisão ${splitName()}">${splitName()}</button></div>
+  return `<section class="panel o2"><div class="head"><h2>Limites do seu salário</h2><button class="link" data-tab="planejar" aria-label="Ver limites, divisão ${splitName()}">${splitName()}</button></div>
     <ul class="split-cards">${rows.map((r) => `<li><span class="row"><span>${GROUPS[r.k][1]}</span><span class="num"><b>${money(r.value)}</b> <span class="muted small">de ${money(r.target)}</span></span></span>${splitBar(r, Math.max(r.value, r.target, 1))}${isOver(r) ? `<span class="small late">Passou ${money(r.value - r.target)} do limite</span>` : ''}</li>`).join('')}</ul></section>`;
 }
 
@@ -1428,7 +1428,7 @@ function openForm({ title, body, submit = 'Salvar', save, buttons = [], done, ne
     if (busy) return;
     if (!def.danger && !def.skip) {
       const bad = [...form.querySelectorAll('input, select')].filter(showError);
-      if (bad.length) { bad[0].focus(); return; }
+      if (bad.length) { bad.forEach((el) => { const box = el.closest('details'); if (box) box.open = true; }); bad[0].focus(); return; }
     }
     busy = true;
     const btns = form.querySelectorAll('.actions button');
@@ -1584,11 +1584,23 @@ function linkEffect(form) {
 }
 
 // Categoria, conta ou cartão, tipo, forma de pagamento, fatura e parcelas. Usados no lançamento e na simulação.
-const payFields = (x, t) => field('Categoria', `<select name="category_id">${catOptions(x.kind, x.category_id)}</select>`) + field('Conta ou cartão', sourcePick(x))
-      + bucketPick(x, t?.parcels ? 'Vale para todas as parcelas.' : t?.recurring_id ? 'Vale só para este mês. Para mudar todos, edite em Fixos.' : '')
-      + methodField(x.method) + field('<span class="invl">Fatura que vence em</span>', input('invoice', x.card_id && t ? t.month : '', `type="month" ${req('Escolha o mês da fatura.')}`))
-      + (t ? '' : `<div class="seg wide" role="group" aria-label="Pagamento">${[['vista', 'À vista'], ['parcelado', 'Parcelado']].map(([v, l], i) => `<label><input type="radio" name="plan" value="${v}" ${i ? '' : 'checked'}>${l}</label>`).join('')}</div>
+const payFields = (x, t) => mainFields(x) + moreFields(x, t) + planFields(t);
+const mainFields = (x) => field('Categoria', `<select name="category_id">${catOptions(x.kind, x.category_id)}</select>`) + field('Conta ou cartão', sourcePick(x));
+const moreFields = (x, t) => bucketPick(x, t?.parcels ? 'Vale para todas as parcelas.' : t?.recurring_id ? 'Vale só para este mês. Para mudar todos, edite em Fixos.' : '')
+      + methodField(x.method) + field('<span class="invl">Fatura que vence em</span>', input('invoice', x.card_id && t ? t.month : '', `type="month" ${req('Escolha o mês da fatura.')}`));
+const planFields = (t) => (t ? '' : `<div class="seg wide" role="group" aria-label="Pagamento">${[['vista', 'À vista'], ['parcelado', 'Parcelado']].map(([v, l], i) => `<label><input type="radio" name="plan" value="${v}" ${i ? '' : 'checked'}>${l}</label>`).join('')}</div>
         <div class="wide plan" hidden>${field('Número de parcelas', input('parcels', 2, `type="number" inputmode="numeric" min="2" max="120" ${req('Informe as parcelas.')}`))}${field('O valor informado é', '<select name="each"><option value="">O total</option><option value="1">Cada parcela</option></select>')}${field('Lançar a partir da parcela', input('start', 1, `type="number" inputmode="numeric" min="1" max="120" ${req('Informe a parcela.')}`))}<p class="muted small" style="align-self:end;padding-bottom:10px">Se a compra já está em andamento, coloque a próxima parcela a pagar.</p><p class="plan-sum" aria-live="polite"></p></div>`);
+// Na linha fechada, o que está valendo nos campos de Mais opções.
+function linkMore(form) {
+  const show = () => {
+    const d = form.date.value, out = form.kind.value === 'gasto', card = cardOf(sourceOf(form.source.value).card_id), later = form.plan.value === 'parcelado' && !card;
+    const day = !d ? 'Sem data' : d === S.today ? 'Hoje' : d.slice(0, 4) === S.today.slice(0, 4) || d.slice(0, 4) === month.slice(0, 4) ? dShort(d) : `${dShort(d)}/${d.slice(0, 4)}`;
+    $('.now', form).textContent = [later ? `1ª parcela ${day === 'Hoje' ? 'hoje' : `em ${day}`}` : day, out ? GROUPS[form.bucket.value][1] : '',
+      ...(card ? [form.invoice.value ? `fatura de ${nearMonth(form.invoice.value)}` : 'sem fatura'] : [form.method.value, form.paid.checked ? (out ? 'já pago' : 'já recebido') : out ? 'a pagar' : 'a receber'])].filter(Boolean).join(', ');
+  };
+  for (const type of ['input', 'change', 'click']) form.addEventListener(type, show);
+  show();
+}
 // Liga fatura, parcelas e datas. "filled": os campos já vieram preenchidos e a fatura fica como está.
 function linkPay(form, x, t, filled) {
   const plan = () => !t && form.plan.value === 'parcelado';
@@ -1651,14 +1663,15 @@ function txForm(t, cardId, draft) {
     // Lançada, a compra já conta nos meses: a simulação recomeça.
     return api('POST', 'tx', f.plan === 'parcelado' ? { ...b, parcels: Number(f.parcels), start: Number(f.start), each: f.each === '1' } : b).then(() => { if (draft) sim = null; });
   };
+  const date = field('<span class="datel">Data</span>', input('date', x.date, `type="date" ${req('Informe a data.')}`));
+  const paid = `<label class="check" style="align-self:end;padding:8px 0"><input type="checkbox" name="paid" ${x.paid ? 'checked' : ''}>Já foi pago ou recebido</label>`;
   const form = openForm({
     title: t ? 'Editar lançamento' : cardId ? `Compra no ${esc(cardOf(cardId).name)}` : 'Novo lançamento',
     done: (f) => (sourceOf(f.source).card_id && f.invoice ? `Lançamento salvo na fatura de ${mYear(f.invoice)}.` : 'Lançamento salvo.'),
-    body: kindPick(x.kind) + field('Valor (R$)', amount(x.amount)) + field(`<span class="datel">Data</span>`, input('date', x.date, `type="date" ${req('Informe a data.')}`))
+    body: kindPick(x.kind) + field('Valor (R$)', amount(x.amount), t ? '' : 'wide') + (t ? date : '')
       + field('Descrição', input('description', x.description, `maxlength="120" autocomplete="off" ${req('Dê um nome, como Supermercado.')}`), 'wide')
       + (t ? '' : '<div class="wide sugs" id="sugs" role="group" aria-label="Usar um lançamento parecido" hidden></div>')
-      + payFields(x, t) + (t ? '' : '<div class="wide effect" id="effect" aria-live="polite" hidden></div>')
-      + `<label class="check" style="align-self:end;padding:8px 0"><input type="checkbox" name="paid" ${x.paid ? 'checked' : ''}>Já foi pago ou recebido</label>`,
+      + (t ? payFields(x, t) + paid : `${mainFields(x)}${planFields()}<details class="wide opts"><summary><b>Mais opções</b><span class="now"></span></summary><div>${date}${moreFields(x)}${paid}</div></details><div class="wide effect" id="effect" aria-live="polite" hidden></div>`),
     save,
     buttons: t ? [{ label: 'Excluir', danger: true, undo: undoDelete, done: `${t.description}: excluído.`, run: () => api('DELETE', `tx/${t.id}`) },
       ...(t.parcels && t.parcel < t.parcels ? [{ label: 'Excluir esta e as próximas', danger: true, undo: undoDelete, done: 'Parcelas excluídas.', run: () => api('DELETE', `tx/${t.id}`, { following: true }) }] : [])]
@@ -1671,6 +1684,7 @@ function txForm(t, cardId, draft) {
   let touched = !!t;
   form.paid.addEventListener('change', () => { touched = true; });
   form.date.addEventListener('change', () => { if (!touched) form.paid.checked = form.date.value <= S.today; });
+  if (!t) linkMore(form);
 }
 
 function recurringForm(r) {

@@ -342,3 +342,13 @@ form.tour { display: block; } form.tour > header { margin: -8px 0 16px; gap: 24p
 #plan { align-items: end; } .order { font-size: var(--t14); font-weight: 500; } .order .seg { margin-top: 5px; } .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; padding-top: 8px; }
 #planout .alert { margin: 16px 0 0; } #planout .cap { margin: 20px 0 8px; } #planout .primary { width: 100%; margin: 20px 0 8px; } #planout .versus { margin-top: 16px; } .queue .grow > * { display: block; }
 @media (max-width: 860px) { #plan { grid-template-columns: minmax(0, 1fr); } #plan .seg label { padding: 8px 10px; } .pair { grid-template-columns: minmax(0, 1fr); } }
+
+/* Duas telas em um item do menu */
+#duo { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; max-width: 420px; margin-bottom: 20px; padding: 3px; border-radius: 12px; background: var(--track); }
+#duo a { display: grid; place-items: center; min-height: 44px; padding: 4px 10px; border-radius: 10px; color: var(--ink); font-weight: 500; text-align: center; text-decoration: none; } #duo a:hover { background: var(--hover); } #duo a[aria-current] { background: var(--surface); color: var(--accent); font-weight: 600; }
+/* Resumo: no celular as colunas viram uma lista, com as contas primeiro */
+.home .split-cards { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 1020px) { .home > .stack { display: contents; } .home .o2 { order: 2; } .home .o3 { order: 3; } .home .o4 { order: 4; } }
+@media (max-width: 860px) { #duo { max-width: none; margin-bottom: 12px; } .home { gap: 12px; } }
+/* Mais opções */
+.opts { margin: 0; border-radius: 12px; background: var(--quiet); } .opts summary { padding: 12px 14px; color: var(--ink); } .opts summary b { font-weight: 600; font-size: var(--t16); } .opts .now { display: block; color: var(--muted); } .opts > div { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; padding: 4px 14px 14px; }

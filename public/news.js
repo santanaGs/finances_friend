@@ -3,8 +3,13 @@
 // quem estiver com o site aberto recebe o aviso para atualizar e, depois, vê a lista uma vez.
 // O quarto campo de um item, opcional, põe um botão que leva à tela (veja NEWS_GO em app.js).
 const NEWS = [
+  { v: 15, date: '29 de dezembro de 2026', items: [
+    ['list', 'Lançar ficou mais rápido', 'O formulário mostra só o principal. Data, tipo de gasto e forma de pagamento já vêm preenchidos em Mais opções.'],
+    ['wallet', 'Contas a pagar no começo do Resumo', 'As próximas contas aparecem logo depois da sobra do mês.'],
+    ['menu', 'Menu mais curto', 'Parcelas e Dívidas agora ficam juntas, e Onde economizar divide a tela com Dicas.'],
+  ] },
   { v: 14, date: '29 de dezembro de 2026', items: [
-    ['percent', 'Plano para sair das dívidas', 'Veja qual pagar primeiro, quanto custam os juros e quando termina. Fica no menu, em Dívidas.', 'dividas'],
+    ['percent', 'Plano para sair das dívidas', 'Veja qual pagar primeiro, quanto custam os juros e quando termina. Fica no menu, em Parcelas e dívidas.', 'dividas'],
   ] },
   { v: 13, date: '29 de dezembro de 2026', items: [
     ['bolt', 'Abre rápido com sinal fraco', 'Se a internet demorar, o site abre com o que já está no aparelho.'],
