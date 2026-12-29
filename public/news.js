@@ -3,6 +3,9 @@
 // quem estiver com o site aberto recebe o aviso para atualizar e, depois, vê a lista uma vez.
 // O quarto campo de um item, opcional, põe um botão que leva à tela (veja NEWS_GO em app.js).
 const NEWS = [
+  { v: 16, date: '29 de dezembro de 2026', items: [
+    ['device', 'Tela de abertura no app', 'Quem abre pelo ícone na tela inicial vê uma abertura rápida enquanto o app carrega.'],
+  ] },
   { v: 15, date: '29 de dezembro de 2026', items: [
     ['list', 'Lançar ficou mais rápido', 'O formulário mostra só o principal. Data, tipo de gasto e forma de pagamento já vêm preenchidos em Mais opções.'],
     ['wallet', 'Contas a pagar no começo do Resumo', 'As próximas contas aparecem logo depois da sobra do mês.'],

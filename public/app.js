@@ -1975,10 +1975,12 @@ addEventListener('resize', () => { if (!S) return; if (tab === 'resumo') drawYea
 async function start() {
   const explicit = location.hash.includes('/');
   await load();
-  openings();
-  if (explicit || S.tx.length) return;
+  // Guia e novidades só abrem depois da tela de abertura.
+  const opened = Abertura.end().then(openings);
+  if (explicit || S.tx.length) return opened;
   const now = month;
   month = addMonths(now, 1); await load();
   if (!S.tx.length) { month = now; await load(); }
+  return opened;
 }
-start().catch((e) => { $('#main').innerHTML = `<p class="empty">${esc(e.message)}</p>`; });
+start().catch((e) => { Abertura.end(); $('#main').innerHTML = `<p class="empty">${esc(e.message)}</p>`; });

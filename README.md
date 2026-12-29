@@ -32,3 +32,5 @@ Acrescente um item no começo de `public/news.js` com o próximo número. Quem e
 - `public/cofre.js`: senha da cópia dos dados.
 - `public/news.js`: novidades de cada versão.
 - `public/sw.js`: funcionamento sem internet.
+- `public/theme.js`: tema claro ou escuro e tela de abertura do app instalado.
+- `public/splash/`: imagem de abertura para cada tamanho de iPhone.
