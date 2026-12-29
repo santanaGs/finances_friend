@@ -863,8 +863,8 @@ function simVerdict({ rows, all, roomy, group, cat, worst, free, card }) {
 function simCompare(form, { rows, all }) {
   if (form.plan.value !== 'parcelado' || Number(form.start.value) !== 1 || !rows[0].income) return '';
   const total = all.reduce((a, p) => a + p.value, 0), low = (after) => rows.map((r, i) => ({ month: r.month, income: r.income, after: after(r, i) })).filter((r) => r.income).sort((a, b) => a.after - b.after)[0];
-  const box = (title, r) => `<div><dt class="plain">${title}</dt><dd class="${r.after < 0 ? 'late' : ''}">${money(r.after)}</dd><span class="muted small">em ${nearMonth(r.month)}</span></div>`;
-  return `<h3 class="cap">Menor sobra em cada forma</h3><dl class="versus">${box('À vista', low((r, i) => (i ? r.before : r.before - total)))}${box(`Em ${all.length}x`, low((r) => r.after))}</dl><p class="muted small">Considera o mesmo valor total, sem juros nem desconto.</p>`;
+  const box = (title, r, how) => `<div><dt>${title}</dt><dd class="${r.after < 0 ? 'late' : ''}"><span>${r.after < 0 ? 'Faltam' : 'Sobram'}</span> <b>${money(Math.abs(r.after))}</b> <span>em ${nearMonth(r.month)}</span></dd><dd class="how">${how}</dd></div>`;
+  return `<h3 class="cap">À vista ou parcelado?</h3><p class="muted small">Mostra o mês em que sobra menos dinheiro.</p><dl class="versus">${box('À vista', low((r, i) => (i ? r.before : r.before - total)), `Paga ${money(total)} de uma vez`)}${box(`Em ${all.length}x`, low((r) => r.after), `Paga ${money(all.at(-1).value)} por mês, até ${nearMonth(all.at(-1).month)}`)}</dl><p class="muted small">A conta usa o mesmo valor total nos dois casos, sem juros nem desconto.</p>`;
 }
 function showSim(form, e) {
   const say = $('#simsay'), out = $('#simout > div');
