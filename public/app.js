@@ -1204,6 +1204,55 @@ function suggest(form, own) {
     (form.amount.value ? form.description : form.amount).focus();
   });
 }
+// ---------- efeito da compra ----------
+// Em que meses a compra cai e quanto em cada um. A divisão é a mesma usada ao salvar: os centavos ficam na 1ª parcela.
+function purchaseMonths(form) {
+  const v = parseMoney(form.amount.value), card = cardOf(sourceOf(form.source.value).card_id);
+  if (form.kind.value !== 'gasto' || !(v > 0)) return [];
+  const split = form.plan.value === 'parcelado', n = split ? Number(form.parcels.value) : 1, s = split ? Number(form.start.value) : 1;
+  const from = card ? form.invoice.value : form.date.value && addMonths(form.date.value.slice(0, 7), s - 1);
+  if (!from || !Number.isInteger(n) || !Number.isInteger(s) || n < 1 || n > 120 || s < 1 || s > n || (!form.each.value && v < n)) return [];
+  const base = Math.floor(v / n);
+  return Array.from({ length: n - s + 1 }, (_, k) => ({ month: addMonths(from, k), value: form.each.value && split ? v : k + s === 1 ? v - base * (n - 1) : base }));
+}
+// Mostra, antes de salvar, como ficam a sobra, os limites e o cartão. Olha até 12 meses à frente.
+function linkEffect(form) {
+  const box = $('#effect', form);
+  let asked = 0, timer, years = new Map(), from = S;
+  const yearOf = async (m) => {
+    const y = m.slice(0, 4);
+    if (from !== S) { years = new Map(); from = S; }
+    if (S.month.slice(0, 4) === y) return S;
+    if (!years.has(y)) years.set(y, await api('GET', `state?month=${m}`));
+    return years.get(y);
+  };
+  const draw = async () => {
+    const id = ++asked, all = purchaseMonths(form), hide = () => { if (id === asked) box.hidden = true; };
+    if (!all.length) { hide(); return; }
+    try {
+      const rows = [], group = form.bucket.value, i = ['essencial', 'pessoal'].indexOf(group), parts = splitParts();
+      for (const p of all.slice(0, 12)) {
+        const s = await yearOf(p.month), m = s.months.find((x) => x.month === p.month), before = m.entrada - m.gasto;
+        const used = s.byGroup.filter((r) => r.month === p.month && (r.bucket || groupOf(S.categories.find((c) => c.id === r.category_id))) === group).reduce((a, r) => a + r.total, 0);
+        const cat = s.byCategory.filter((r) => r.month === p.month && String(r.category_id) === form.category_id.value).reduce((a, r) => a + r.total, 0);
+        rows.push({ ...p, income: m.entrada, spent: m.gasto, before, after: before - p.value, cat: cat + p.value, room: parts && i >= 0 && m.entrada ? Math.round(m.entrada * parts[i] / 100) - used - p.value : null });
+      }
+      if (id !== asked || !form.isConnected) return;
+      const line = (label, value, bad) => `<div><dt>${label}</dt><dd class="${bad ? 'late' : ''}">${value}</dd></div>`;
+      const name = (m) => (m.slice(0, 4) === S.today.slice(0, 4) || m.slice(0, 4) === month.slice(0, 4) ? mName(m) : mYear(m));
+      const month1 = (r, label) => (r.income ? line(label || `Sobra em ${name(r.month)}`, `<span class="muted">${money(r.before)}</span> → ${money(r.after)}`, r.after < 0) : line(`Gastos em ${name(r.month)}`, `<span class="muted">${money(r.spent)}</span> → ${money(r.spent + r.value)}`));
+      const withIncome = rows.filter((r) => r.income), tight = [...withIncome].sort((a, b) => a.after - b.after)[0];
+      const roomy = rows.filter((r) => r.room !== null).sort((a, b) => a.room - b.room)[0];
+      const cat = S.categories.find((c) => c.id === Number(form.category_id.value)), worst = [...rows].sort((a, b) => b.cat - a.cat)[0];
+      const card = cardOf(sourceOf(form.source.value).card_id), free = card?.credit_limit ? card.credit_limit - card.used - all.reduce((a, p) => a + p.value, 0) : null;
+      box.innerHTML = `<b>O que essa compra muda</b><dl>${rows.slice(0, 3).map((r) => month1(r)).join('')}${tight && rows.indexOf(tight) > 2 ? month1(tight, `Mês mais apertado, ${name(tight.month)}`) : ''}${roomy ? line(`Limite de ${groupText[group]} em ${name(roomy.month)}`, roomy.room < 0 ? `Passa ${roomy.room + roomy.value < 0 ? `<span class="muted">${money(-roomy.room - roomy.value)}</span> → ` : ''}${money(-roomy.room)}` : `Restam ${money(roomy.room)}`, roomy.room < 0) : ''}${cat?.budget ? line(`Limite de ${esc(cat.name)} em ${name(worst.month)}`, worst.cat > cat.budget ? `Passa ${money(worst.cat - cat.budget)}` : `Restam ${money(cat.budget - worst.cat)}`, worst.cat > cat.budget) : ''}${free !== null ? line(`Limite do ${esc(card.name)}`, free < 0 ? `Passa ${money(-free)}` : `Restam ${money(free)}`, free < 0) : ''}</dl>${all.length > 12 ? '<p class="muted small">Considera os 12 primeiros meses.</p>' : ''}`;
+      box.hidden = false;
+    } catch { hide(); }
+  };
+  const later = () => { clearTimeout(timer); timer = setTimeout(draw, 250); };
+  form.addEventListener('input', later);
+  form.addEventListener('change', later);
+}
 function txForm(t, cardId) {
   const own = new Set(cardId ? ['source'] : []);
   const day = cardId || month === S.today.slice(0, 7) ? S.today : `${month}-01`;
@@ -1222,7 +1271,7 @@ function txForm(t, cardId) {
       + bucketPick(x, t?.parcels ? 'Vale para todas as parcelas.' : t?.recurring_id ? 'Vale só para este mês. Para mudar todos, edite em Fixos.' : '')
       + methodField(x.method) + field('<span id="invl">Fatura que vence em</span>', input('invoice', x.card_id && t ? t.month : '', `type="month" ${req('Escolha o mês da fatura.')}`))
       + (t ? '' : `<div class="seg wide" role="group" aria-label="Pagamento">${[['vista', 'À vista'], ['parcelado', 'Parcelado']].map(([v, l], i) => `<label><input type="radio" name="plan" value="${v}" ${i ? '' : 'checked'}>${l}</label>`).join('')}</div>
-        <div class="wide plan" id="plan" hidden>${field('Número de parcelas', input('parcels', 2, `type="number" inputmode="numeric" min="2" max="120" ${req('Informe as parcelas.')}`))}${field('O valor informado é', '<select name="each"><option value="">O total da compra</option><option value="1">De cada parcela</option></select>')}${field('Lançar a partir da parcela', input('start', 1, `type="number" inputmode="numeric" min="1" max="120" ${req('Informe a parcela.')}`))}<p class="muted small" style="align-self:end;padding-bottom:10px">Se a compra já está em andamento, coloque a próxima parcela a pagar.</p><p class="plan-sum" id="psum" aria-live="polite"></p></div>`)
+        <div class="wide plan" id="plan" hidden>${field('Número de parcelas', input('parcels', 2, `type="number" inputmode="numeric" min="2" max="120" ${req('Informe as parcelas.')}`))}${field('O valor informado é', '<select name="each"><option value="">O total da compra</option><option value="1">De cada parcela</option></select>')}${field('Lançar a partir da parcela', input('start', 1, `type="number" inputmode="numeric" min="1" max="120" ${req('Informe a parcela.')}`))}<p class="muted small" style="align-self:end;padding-bottom:10px">Se a compra já está em andamento, coloque a próxima parcela a pagar.</p><p class="plan-sum" id="psum" aria-live="polite"></p></div><div class="wide effect" id="effect" aria-live="polite" hidden></div>`)
       + `<label class="check" style="align-self:end;padding:8px 0"><input type="checkbox" name="paid" ${x.paid ? 'checked' : ''}>Já foi pago ou recebido</label>`,
     save,
     buttons: t ? [{ label: 'Excluir', danger: true, undo: undoDelete, done: `${t.description}: excluído.`, run: () => api('DELETE', `tx/${t.id}`) },
@@ -1261,6 +1310,7 @@ function txForm(t, cardId) {
   form.date.addEventListener('change', () => syncCard(true));
   if (!t) {
     suggest(form, own);
+    linkEffect(form);
     // Sem data informada pela pessoa, recua a data para a parcela escolhida cair no mês atual.
     const shiftDate = () => { if (!form.dataset.own) form.date.value = dateIn(addMonths(x.date.slice(0, 7), 1 - start()), Number(x.date.slice(8))); };
     form.date.addEventListener('change', () => { form.dataset.own = '1'; });
