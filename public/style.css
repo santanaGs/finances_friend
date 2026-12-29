@@ -198,6 +198,16 @@ label.check { display: flex; align-items: center; gap: 10px; font-size: 16px; fo
 .actions .danger { margin-right: auto; }
 .error { color: var(--bad-ink); }
 
+/* Guia de boas-vindas */
+#help { margin-left: auto; }
+.tour header { display: flex; align-items: center; justify-content: space-between; margin: -8px 0 8px; } .tour header .link { margin-right: -10px; }
+.tour .pips { margin-bottom: 20px; } .tour > .pips > i { max-width: none; height: 4px; }
+.tour-body { min-height: 330px; display: grid; gap: 16px; align-content: start; } .tour-body h2 { font-size: 22px; line-height: 1.25; text-wrap: balance; outline: none; }
+.tour .actions { margin-top: 20px; } .tour .back { margin-right: auto; }
+.points { list-style: none; margin: 0; padding: 0; display: grid; gap: 16px; } .points li { display: flex; gap: 14px; } .points b, .points .muted { display: block; }
+.demo { background: var(--page); border-radius: 12px; padding: 16px; } .demo .row { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 10px; } .demo .pips { margin-bottom: 8px; } .demo .pips > i { max-width: none; }
+.flow { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; } .flow li { border-top: 4px solid var(--track); padding-top: 8px; font-size: 15px; } .flow .on { border-color: var(--in); } .flow span, .flow b { display: block; }
+
 @media (prefers-reduced-motion: no-preference) {
   dialog[open] { animation: rise 200ms ease-out; } #toast { animation: fade 160ms ease-out; }
   @keyframes rise { from { opacity: 0; transform: translateY(12px); } }

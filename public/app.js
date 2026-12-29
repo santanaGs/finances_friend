@@ -15,6 +15,7 @@ const TABS = {
 };
 // Ícones de traço único, 24×24, sempre decorativos: o texto ao lado dá o significado.
 const ICONS = {
+  help: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M9.500 9.500a2.500 2.500 0 1 1 3.500 2.300c-.7.300-1 .8-1 1.700M12 17h.01',
   pie: 'M12 3a9 9 0 1 0 9 9h-9zM16 3.500A9 9 0 0 1 20.500 8H16z',
   gift: 'M4 11h16v10H4zM3 7h18v4H3zM12 7v14M12 7C9 7 7 6 7 4.500S10 2 12 7c2-5 5-4 5-2.500S15 7 12 7', shirt: 'M8 3L3 6l2 5 2-1v11h10V10l2 1 2-5-5-3c-1 3-7 3-8 0z', device: 'M7 2h10a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zM11 18h2',
   layers: 'M12 3l9 5-9 5-9-5zM3 12l9 5 9-5M3 16l9 5 9-5', down: 'M6 9l6 6 6-6',
@@ -190,6 +191,61 @@ function planRow(p) {
 }
 const finished = (done) => (done.length ? `<details class="panel"><summary>Compras já quitadas (${done.length})</summary>${list(done.map((p) => row({ icon: catIcon(p), title: esc(p.description), meta: `${esc(sourceName(p) || '')}${sourceName(p) ? ', ' : ''}${p.parcels} parcelas, terminou em ${mYear(p.end)}`, value: money(p.amount) })))}</details>` : '');
 
+// ---------- guia de boas-vindas ----------
+// iPhone ou iPad (que se apresenta como Mac) fora do aplicativo instalado.
+const needsInstall = () => (/iPhone|iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)) && !navigator.standalone;
+const point = (icon, title, info) => `<li><span class="ico">${ic(icon)}</span><span class="grow"><b>${title}</b><span class="muted">${info}</span></span></li>`;
+const points = (...p) => `<ul class="points">${p.join('')}</ul>`;
+function tourSteps() {
+  return [
+    ['Saiba quanto sobra no fim do mês', `<p>Registre o que entra e o que sai. O sistema soma tudo, inclusive faturas e parcelas dos próximos meses.</p>${points(
+      point('shield', 'Seus dados ficam com você', 'Tudo é salvo só neste navegador. Não tem login e nada é enviado.'),
+      point('chart', 'Cada mês em um lugar', 'Veja o que já foi pago, o que falta e quanto sobra.'))}`],
+    ...(needsInstall() ? [['Antes, instale no seu iPhone ou iPad', `<p>O Safari pode apagar os dados de sites que ficam dias sem uso. Instalado, o sistema fica mais protegido.</p><ol class="steps">
+      <li><span class="mark" aria-hidden="true">1</span><span>No Safari, toque em <b>Compartilhar</b>.</span></li><li><span class="mark" aria-hidden="true">2</span><span>Escolha <b>Adicionar à Tela de Início</b>.</span></li><li><span class="mark" aria-hidden="true">3</span><span>Abra pelo ícone novo e comece por lá.</span></li></ol>
+      <p class="muted">O que você lançar aqui no Safari não aparece no aplicativo instalado.</p>`]] : []),
+    ['Comece com três cadastros', `<p>Leva poucos minutos, e o resto do ano já aparece preenchido.</p>${points(
+      point('bank', 'Contas', 'Cada banco, com o saldo que você tem hoje.'),
+      point('card', 'Cartões', 'Com o dia em que a fatura fecha e o dia em que vence.'),
+      point('repeat', 'Fixos', 'Salário, aluguel, internet: o que se repete todo mês.'))}`],
+    ['Depois, lance seus gastos', `<p>Toque em <b>Novo</b>, no alto da tela, sempre que gastar.</p><div class="demo"><span class="row"><b>Tênis</b><b>5 × ${money(8000)}</b></span><span class="pips" aria-hidden="true"><i class="ok"></i><i class="now"></i><i></i><i></i><i></i></span><span class="muted">Parcela 2 de 5, termina em abril</span></div>
+      <p>Em compras divididas, escolha <b>Parcelado</b>: cada parcela entra no mês certo. Se já começou a pagar, informe em qual parcela está.</p>`],
+    ['No cartão, vale o mês da fatura', `<p>A compra conta no mês em que você paga a fatura, não no dia da compra.</p><div class="demo"><ol class="flow"><li><span class="muted">Você compra</span><b>20 de janeiro</b></li><li><span class="muted">Fatura fecha</span><b>25 de janeiro</b></li><li class="on"><span class="muted">Conta em</span><b>fevereiro</b></li></ol></div>
+      <p>Quando pagar, toque em <b>Pagar fatura</b>. As compras ficam pagas e o valor sai do saldo da conta que você escolher.</p>`],
+    ['Acompanhe e guarde uma cópia', points(
+      point('pie', 'Análise', 'Mostra para onde seu dinheiro vai. No celular, abra pelo Resumo.'),
+      point('layers', 'Parcelas', 'Mostra o que falta pagar e quando termina. No celular, abra por Contas.'),
+      point('shield', 'Cópia de segurança', 'Limpar o navegador apaga tudo. Em Planejamento, toque em Baixar cópia de vez em quando. Ela também leva seus dados para outro aparelho.'))],
+  ];
+}
+function tour() {
+  const d = $('#dialog'), steps = tourSteps(), first = !S.accounts.length;
+  let i = 0;
+  if ($('#toast', d)) document.body.append($('#toast'));
+  d.innerHTML = '<div class="tour"></div>';
+  const box = $('.tour', d);
+  const draw = () => {
+    const [title, body] = steps[i], last = i === steps.length - 1;
+    box.innerHTML = `<header><span class="muted small">Como usar, ${i + 1} de ${steps.length}</span><button type="button" class="link" data-go="end">${last ? 'Fechar' : 'Pular'}</button></header>
+      <div class="pips" aria-hidden="true">${steps.map((_, j) => `<i class="${j <= i ? 'ok' : ''}"></i>`).join('')}</div>
+      <div class="tour-body"><h2 id="dtitle" tabindex="-1">${title}</h2>${body}</div>
+      <div class="actions">${i ? '<button type="button" class="back" data-go="back">Voltar</button>' : ''}<button type="button" class="primary" data-go="${last ? (first ? 'account' : 'end') : 'next'}">${last ? (first ? 'Cadastrar minha conta' : 'Concluir') : 'Continuar'}</button></div>`;
+    d.scrollTop = 0;
+  };
+  draw();
+  box.onclick = (e) => {
+    const go = e.target.closest('[data-go]')?.dataset.go;
+    if (!go) return;
+    if (go === 'next' || go === 'back') { i += go === 'next' ? 1 : -1; draw(); $('#dtitle').focus(); return; }
+    d.close();
+    if (go === 'account') accountForm();
+  };
+  // Pular, concluir ou apertar Esc: o guia não abre mais sozinho.
+  d.addEventListener('close', () => localStorage.setItem('gastos-boas-vindas', 'visto'), { once: true });
+  d.showModal();
+  $('#dtitle').focus();
+}
+
 function firstSteps() {
   if (localStorage.getItem('gastos-guia') === 'oculto') return '';
   const steps = [
@@ -201,7 +257,7 @@ function firstSteps() {
   const n = steps.filter((s) => s[0]).length;
   if (n === steps.length) return '';
   const next = steps.findIndex((s) => !s[0]);
-  return `<section class="panel"><div class="head"><div><h2>Primeiros passos</h2><p class="muted small">${n} de ${steps.length} feitos. Tudo o que você lança fica só neste navegador.${/iPhone|iPad/.test(navigator.userAgent) && !navigator.standalone ? ' No iPhone, antes de começar, toque em Compartilhar e em Adicionar à Tela de Início, e use sempre por lá: o Safari pode apagar os dados de sites que ficam dias sem uso.' : ''}</p></div><button class="link" data-act="hideGuide">Ocultar</button></div>
+  return `<section class="panel"><div class="head"><div><h2>Primeiros passos</h2><p class="muted small">${n} de ${steps.length} feitos. Tudo o que você lança fica só neste navegador.${needsInstall() ? ' No iPhone ou iPad, antes de começar, toque em Compartilhar e em Adicionar à Tela de Início, e use sempre por lá: o Safari pode apagar os dados de sites que ficam dias sem uso.' : ''}</p></div><button class="link" data-act="hideGuide">Ocultar</button></div>
     <ol class="steps">${steps.map(([ok, text, act, l], i) => `<li class="${ok ? 'done' : ''}"><span class="mark" aria-hidden="true">${ok ? ic('check') : i + 1}</span><span class="grow">${text}${ok ? ' <span class="small">(feito)</span>' : ''}</span>${ok ? '' : `<button class="${i === next ? 'primary' : ''}" data-act="${act}">${l}</button>`}</li>`).join('')}</ol></section>`;
 }
 
@@ -862,7 +918,7 @@ function moveForm(g) {
 
 const ACTS = {
   plan: () => { txForm(null, Number(planFilter.match(/^c(\d+)/)?.[1]) || S.cards[0]?.id); $('#dialog form').plan[1].click(); },
-  tx: () => txForm(), reserve: () => reserveForm(),
+  tour, tx: () => txForm(), reserve: () => reserveForm(),
   csv: () => { const y = month.slice(0, 4); guard(api('GET', `export.csv?year=${y}`).then((t) => download(`gastos-${y}.csv`, 'text/csv;charset=utf-8', t))); },
   snooze: () => { localStorage.setItem('gastos-adiar', String(Date.now() + 7 * 864e5)); render(); },
   clear: () => { Object.assign(filter, { q: '', cat: '', kind: '' }); render(); },
@@ -949,6 +1005,7 @@ $('#new').onclick = () => S && (tab === 'parcelas' ? ACTS.plan() : txForm());
 $('#mprev').onclick = () => goMonth(addMonths(month, -1));
 $('#mnext').onclick = () => goMonth(addMonths(month, 1));
 $('#now').onclick = () => goMonth(isoMonth(new Date()));
+$('#help').innerHTML = `${ic('help')}<span class="wide-only">Como usar</span>`;
 $('#skip').onclick = (e) => { e.preventDefault(); $('#main').focus(); };
 // Ao voltar para a aba, mostra o que mudou em outra aba e atualiza o dia de hoje.
 addEventListener('visibilitychange', () => { if (!document.hidden && S && !$('#dialog').open) guard(load()); });
@@ -961,6 +1018,8 @@ addEventListener('resize', () => { if (!S) return; if (tab === 'resumo') drawYea
 async function start() {
   const explicit = location.hash.includes('/');
   await load();
+  // Só para quem está chegando: sem nada cadastrado e sem ter visto o guia.
+  if (!localStorage.getItem('gastos-boas-vindas') && ![S.accounts, S.cards, S.recurring, S.tx].some((x) => x.length)) tour();
   if (explicit || S.tx.length) return;
   const now = month;
   month = addMonths(now, 1); await load();
