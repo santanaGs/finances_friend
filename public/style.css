@@ -39,7 +39,8 @@ button:disabled { opacity: .6; cursor: progress; }
 .danger { color: var(--bad-ink); }
 
 /* Navegação: lateral no computador, inferior no celular */
-aside { padding: 32px 12px 24px 16px; position: sticky; top: 0; height: 100dvh; }
+aside { padding: 32px 12px 24px 16px; position: sticky; top: 0; height: 100dvh; display: flex; flex-direction: column; overflow-y: auto; }
+#theme { margin-top: auto; padding: 16px 12px 0; } .seg.icons { gap: 2px; background: var(--quiet); border-radius: 10px; padding: 3px; } .seg.icons label { min-height: 34px; padding: 4px; border: 0; color: var(--muted); } .seg.icons label:hover { color: var(--ink); } .seg.icons label:has(:checked) { background: var(--surface); color: var(--accent); box-shadow: none; } .seg.icons .ic { width: 18px; height: 18px; }
 .brand { font-size: 18px; font-weight: 650; padding: 0 12px 24px; }
 nav { display: grid; gap: 4px; }
 nav a { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 8px 12px; border-radius: 10px; color: var(--muted); text-decoration: none; transition: background-color var(--fast), color var(--fast); }
@@ -246,7 +247,7 @@ form.tour { display: block; } form.tour > header { margin: -8px 0 16px; gap: 24p
 @media (max-width: 1020px) { .links { grid-template-columns: minmax(0, 1fr); } .cols { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 860px) {
   body { display: block; padding-bottom: calc(68px + env(safe-area-inset-bottom)); }
-  aside { position: fixed; inset: auto 0 0; height: auto; z-index: 20; background: var(--surface); border-top: 1px solid var(--grid); padding: 4px 4px calc(4px + env(safe-area-inset-bottom)); }
+  aside { position: fixed; inset: auto 0 0; height: auto; display: block; overflow: visible; z-index: 20; background: var(--surface); border-top: 1px solid var(--grid); padding: 4px 4px calc(4px + env(safe-area-inset-bottom)); }
   .brand { display: none; } .narrow-only { display: block; }
   nav { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; }
   nav a { flex-direction: column; justify-content: center; gap: 2px; min-height: 56px; padding: 4px 0; font-size: 12px; }

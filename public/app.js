@@ -27,6 +27,7 @@ const ICONS = {
   card: 'M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM2 10h20M6 15h4', bank: 'M3 10l9-6 9 6zM5 10v8M10 10v8M14 10v8M19 10v8M3 21h18',
   home: 'M3 11l9-8 9 8M5 10v10h14V10M10 20v-6h4v6', bolt: 'M13 2L4 14h7l-1 8 9-12h-7z', cart: 'M2 3h3l3 12h11l2-8H6M9 20h.01M18 20h.01', food: 'M7 3v18M4 3v5a3 3 0 0 0 6 0V3M17 21v-7h-3V8c0-3 1-5 3-5z',
   car: 'M4 16v-4l2-6h12l2 6v4zM4 12h16M6 16v3M18 16v3', heart: 'M12 20C5 15 3 12 3 8.500a4.500 4.500 0 0 1 9-1 4.500 4.500 0 0 1 9 1C21 12 19 15 12 20z', book: 'M12 6c-2-2-5-2-9-2v14c4 0 7 0 9 2 2-2 5-2 9-2V4c-4 0-7 0-9 2zM12 6v14',
+  sun: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.500 1.500M17.500 17.500L19 19M5 19l1.500-1.500M17.500 6.500L19 5', moon: 'M20 14A8.500 8.500 0 1 1 10 4a7 7 0 0 0 10 10z', screen: 'M3 4h18v12H3zM8 20h8M12 16v4',
   play: 'M4 4h16v16H4zM10 9l5 3-5 3z', smile: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M8 14c2 3 6 3 8 0M9 9h.01M15 9h.01', bag: 'M5 8h14l1 13H4zM9 8V6a3 3 0 0 1 6 0v2', tag: 'M3 3h9l9 9-9 9-9-9zM8 8h.01', income: 'M12 4v12M6 11l6 6 6-6M4 21h16',
   shield: 'M12 3l8 3v6c0 5-3 8-8 9-5-1-8-4-8-9V6zM8.500 12l2.500 2.500 4.500-5',
 };
@@ -559,6 +560,7 @@ const views = {
     </section>
     <div class="cols"><section class="panel"><div class="head"><div><h2>Limites por categoria</h2><p class="muted small">${total ? `Seus limites somam ${money(total)} por mês.` : 'Clique em uma categoria para definir quanto quer gastar por mês.'} Valores de ${mName(month)}.</p></div><button data-act="category">${ic('plus')}Nova categoria</button></div>${cats('gasto')}</section>
       <div class="stack"><section class="panel"><div class="head"><h2>Categorias de entrada</h2></div>${cats('entrada')}</section>
+      <section class="panel narrow-only"><div class="head"><h2>Aparência</h2></div>${themePick('tema-painel')}<p class="muted small" style="margin-top:10px">No automático, acompanha o seu aparelho.</p></section>
       <section class="panel"><div class="head"><h2>Seus dados</h2></div><p class="muted">Não temos acesso a nenhuma informação sua. Tudo fica salvo só neste navegador e não aparece em outro aparelho. Quem usa este mesmo navegador consegue ver. Se você limpar os dados do navegador, tudo se perde, então baixe uma cópia de tempos em tempos.</p><div class="actions" style="justify-content:start;margin-top:14px"><button data-act="csv">Planilha de ${month.slice(0, 4)}</button><button data-act="backup">Baixar cópia</button><button data-act="restore">Restaurar cópia</button></div><details><summary>Usar em dois lugares</summary><ol class="steps"><li><span class="mark" aria-hidden="true">1</span><span>Onde estão os dados mais novos, toque em <b>Baixar cópia</b>.</span></li><li><span class="mark" aria-hidden="true">2</span><span>Se for outro aparelho, envie o arquivo para ele.</span></li><li><span class="mark" aria-hidden="true">3</span><span>No outro lugar, em Planejamento, toque em <b>Restaurar cópia</b>.</span></li></ol><p class="muted small">Vale nos dois sentidos, entre o computador e o site. A cópia troca tudo, então use um lugar de cada vez.</p></details></section>${installPanel()}</div></div>`;
   },
 };
@@ -833,6 +835,8 @@ const field = (l, html, cls = '') => `<label class="${cls}">${l}${html}</label>`
 const input = (name, value, attrs = '') => `<input name="${name}" value="${esc(value)}" ${attrs}>`;
 const amount = (v, name = 'amount', rule = 'req') => input(name, moneyInput(v), `inputmode="numeric" placeholder="0,00" autocomplete="off" data-money="${rule}"`);
 const req = (msg) => `data-req="${msg}"`;
+// Barra lateral no computador (só ícones) e painel em Planejamento no celular.
+const themePick = (name, icons) => `<div class="seg three ${icons ? 'icons' : ''}" role="radiogroup" aria-label="Tema">${[['auto', 'Automático', 'screen', 'Automático, igual ao aparelho'], ['light', 'Claro', 'sun', 'Claro'], ['dark', 'Escuro', 'moon', 'Escuro']].map(([v, l, i, full]) => `<label title="${full}"><input type="radio" name="${name}" value="${v}" data-tema ${v === Tema.get() ? 'checked' : ''} aria-label="${full}">${icons ? ic(i) : l}</label>`).join('')}</div>`;
 const kindPick = (k) => `<div class="seg wide">${[['gasto', 'Gasto'], ['entrada', 'Entrada']].map(([v, l]) => `<label><input type="radio" name="kind" value="${v}" ${v === k ? 'checked' : ''}>${l}</label>`).join('')}</div>`;
 const catOptions = (kind, id) => `<option value="">Sem categoria</option>${S.categories.filter((c) => c.kind === kind).map((c) => `<option value="${c.id}" ${c.id === id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}`;
 // Já vem com o tipo da categoria; a escolha da pessoa vale mais.
@@ -1230,6 +1234,7 @@ document.addEventListener('change', (e) => {
   if (t.id === 'pfilter') { planFilter = t.value; render(); $('#pfilter')?.focus(); }
   if (t.id === 'fkind') { filter.kind = t.value; drawTx(); }
   if (t.id === 'fcat') { filter.cat = t.value; drawTx(); }
+  if ('tema' in t.dataset) Tema.set(t.value);
   if (t.id === 'file' && t.files[0]) { const file = t.files[0]; t.value = ''; guard(restoreForm(file)); }
   if (t.name === 'os') t.closest('.install').querySelectorAll('[data-os]').forEach((x) => { x.hidden = x.dataset.os !== t.value; });
 });
@@ -1251,6 +1256,7 @@ document.addEventListener('keydown', (e) => {
 });
 $('#new').innerHTML = `${ic('plus')}<span>Novo<span class="wide-only"> lançamento</span></span>`;
 $('#new').setAttribute('aria-label', 'Novo lançamento');
+$('#theme').innerHTML = themePick('tema', true);
 for (const [id, i] of [['prev', 'left'], ['next', 'right'], ['mprev', 'left'], ['mnext', 'right']]) $(`#${id}`).innerHTML = ic(i);
 $('#new').onclick = () => S && (tab === 'parcelas' ? ACTS.plan() : txForm());
 $('#mprev').onclick = () => goMonth(addMonths(month, -1));
