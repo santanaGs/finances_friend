@@ -582,7 +582,7 @@ const views = {
       const current = invoiceMonth(c, now);
       const status = !items.length ? 'Sem compras' : !inv.pending ? 'Paga' : due < now ? `<span class="late">Atrasada, venceu em ${dShort(due)}</span>` : `${closes <= now ? 'Fechada' : `Fecha em ${dShort(closes)}`}, vence em ${dShort(due)}`;
       const lim = c.credit_limit, p = lim ? c.used / lim : 0;
-      return `<section class="panel"><div class="head"><h3 style="margin:0;font-size:16px"><button class="link" style="margin-left:-10px;font-weight:650" data-edit-card="${c.id}" aria-label="Editar ${esc(c.name)}">${ic('card')}${esc(c.name)}</button></h3><div class="actions" style="margin:0"><button data-buy="${c.id}">Lançar compra</button>${inv.pending ? `<button data-pay="${c.id}" data-invoice="${month}">Pagar fatura</button>` : items.length ? `<button data-unpay="${c.id}">Reabrir fatura</button>` : ''}</div></div>
+      return `<section class="panel"><div class="head"><h3 style="margin:0;font-size:var(--t16)"><button class="link" style="margin-left:-10px;font-weight:650" data-edit-card="${c.id}" aria-label="Editar ${esc(c.name)}">${ic('card')}${esc(c.name)}</button></h3><div class="actions" style="margin:0"><button data-buy="${c.id}">Lançar compra</button>${inv.pending ? `<button data-pay="${c.id}" data-invoice="${month}">Pagar fatura</button>` : items.length ? `<button data-unpay="${c.id}">Reabrir fatura</button>` : ''}</div></div>
         <div class="cols even"><div class="stat"><span class="muted small">Fatura de ${mName(month)}</span><b>${money(inv.total)}</b><span class="small muted">${status}${inv.pending && inv.open !== inv.total ? `. Em aberto: ${money(inv.open)}` : ''}</span></div>
         <div>${lim ? `<div class="head small" style="margin:0"><span class="muted">Limite usado</span><span>${money(c.used)} de ${money(lim)}</span></div><div class="track ${p > 1 ? 'bad' : p >= 0.8 ? 'warn' : ''}"><i style="width:${Math.max(0, Math.min(100, p * 100))}%"></i></div><span class="small ${p > 1 ? 'late' : 'muted'}">${p > 1 ? `Passou ${money(c.used - lim)} do limite` : `Disponível: ${money(lim - c.used)}`}</span>` : '<span class="muted small">Sem limite cadastrado</span>'}
         ${current !== month ? `<div class="small" style="margin-top:6px"><button class="link" style="margin-left:-10px;text-align:left" data-month="${current}">Compras de hoje entram na fatura de ${mName(current)}</button></div>` : ''}</div></div>
@@ -629,7 +629,7 @@ const views = {
     return `<section class="panel">
       <div class="filters"><input id="q" type="search" placeholder="Buscar pela descrição" aria-label="Buscar pela descrição" value="${esc(filter.q)}">
       <select id="fkind" aria-label="Tipo"><option value="">Todos os tipos</option><option value="gasto">Só gastos</option><option value="entrada">Só entradas</option></select>
-      <select id="fcat" aria-label="Categoria"><option value="">Categorias</option>${S.categories.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join('')}<option value="none">Sem categoria</option></select></div>
+      <select id="fcat" aria-label="Categoria"><option value="">Todas as categorias</option>${S.categories.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join('')}<option value="none">Sem categoria</option></select></div>
       <div id="txs"></div></section>`;
   },
 
@@ -1089,7 +1089,7 @@ function drawMap() {
   box.innerHTML = squarify(cats, W, H).map(({ k, x, y, w, h }) => {
     const v = sums.get(k), name = catName(catById(k)), tip = `${name}\n${money(v)}, ${share(v, total)} dos gastos`;
     const roomy = w > 90 && h > 74, some = w > 74 && h > 40;
-    return `<button data-pick="${k}" aria-pressed="${k === catPick}" aria-label="${esc(tip)}" data-tip="${esc(tip)}" style="left:${x}px;top:${y}px;width:${w - 3}px;height:${h - 3}px;--c:${colorOf(colors, k)}">${some ? `<span class="n">${esc(name)}</span>` : w > 30 && h > 30 ? ic(k === 'none' ? 'tag' : CAT_ICONS[name] || 'tag') : ''}${roomy ? `<b${w < 116 ? ' style="font-size:14px"' : ''}>${money(v)}</b><span class="p">${share(v, total)}</span>` : ''}</button>`;
+    return `<button data-pick="${k}" aria-pressed="${k === catPick}" aria-label="${esc(tip)}" data-tip="${esc(tip)}" style="left:${x}px;top:${y}px;width:${w - 3}px;height:${h - 3}px;--c:${colorOf(colors, k)}">${some ? `<span class="n">${esc(name)}</span>` : w > 30 && h > 30 ? ic(k === 'none' ? 'tag' : CAT_ICONS[name] || 'tag') : ''}${roomy ? `<b${w < 116 ? ' style="font-size:var(--t14)"' : ''}>${money(v)}</b><span class="p">${share(v, total)}</span>` : ''}</button>`;
   }).join('');
 }
 function drawStack() {
@@ -1423,7 +1423,7 @@ const payFields = (x, t) => field('Categoria', `<select name="category_id">${cat
       + bucketPick(x, t?.parcels ? 'Vale para todas as parcelas.' : t?.recurring_id ? 'Vale só para este mês. Para mudar todos, edite em Fixos.' : '')
       + methodField(x.method) + field('<span class="invl">Fatura que vence em</span>', input('invoice', x.card_id && t ? t.month : '', `type="month" ${req('Escolha o mês da fatura.')}`))
       + (t ? '' : `<div class="seg wide" role="group" aria-label="Pagamento">${[['vista', 'À vista'], ['parcelado', 'Parcelado']].map(([v, l], i) => `<label><input type="radio" name="plan" value="${v}" ${i ? '' : 'checked'}>${l}</label>`).join('')}</div>
-        <div class="wide plan" hidden>${field('Número de parcelas', input('parcels', 2, `type="number" inputmode="numeric" min="2" max="120" ${req('Informe as parcelas.')}`))}${field('O valor informado é', '<select name="each"><option value="">O total da compra</option><option value="1">De cada parcela</option></select>')}${field('Lançar a partir da parcela', input('start', 1, `type="number" inputmode="numeric" min="1" max="120" ${req('Informe a parcela.')}`))}<p class="muted small" style="align-self:end;padding-bottom:10px">Se a compra já está em andamento, coloque a próxima parcela a pagar.</p><p class="plan-sum" aria-live="polite"></p></div>`);
+        <div class="wide plan" hidden>${field('Número de parcelas', input('parcels', 2, `type="number" inputmode="numeric" min="2" max="120" ${req('Informe as parcelas.')}`))}${field('O valor informado é', '<select name="each"><option value="">O total</option><option value="1">Cada parcela</option></select>')}${field('Lançar a partir da parcela', input('start', 1, `type="number" inputmode="numeric" min="1" max="120" ${req('Informe a parcela.')}`))}<p class="muted small" style="align-self:end;padding-bottom:10px">Se a compra já está em andamento, coloque a próxima parcela a pagar.</p><p class="plan-sum" aria-live="polite"></p></div>`);
 // Liga fatura, parcelas e datas. "filled": os campos já vieram preenchidos e a fatura fica como está.
 function linkPay(form, x, t, filled) {
   const plan = () => !t && form.plan.value === 'parcelado';
@@ -1631,7 +1631,7 @@ function categoryForm(c) {
     title: c ? 'Editar categoria' : 'Nova categoria', done: 'Categoria salva.',
     body: (c ? '' : kindPick('gasto')) + field('Nome', input('name', c?.name, `maxlength="40" autocomplete="off" ${req('Dê um nome à categoria.')}`), 'wide')
       + (c?.kind === 'entrada' ? '' : field('Limite de gasto por mês (R$, opcional)', amount(c?.budget, 'budget', 'opt'), 'wide')
-        + field('Tipo de gasto', `<select name="bucket">${Object.entries(GROUPS).map(([k, x]) => option(k, `${x[0]}: ${x[3].toLowerCase()}`, k === groupOf(c))).join('')}</select>`, 'wide')),
+        + field('Tipo de gasto', `<select name="bucket">${Object.entries(GROUPS).map(([k, x]) => option(k, x[0], k === groupOf(c))).join('')}</select>`, 'wide') + '<p class="wide muted small">Essencial: moradia, comida e contas. Pessoal: lazer, restaurantes e compras. Guardar: reserva e metas.</p>'),
     save: (f) => {
       const kind = c?.kind || f.kind;
       const budget = kind === 'gasto' && f.budget?.trim() ? cents(f.budget, 'Informe o limite, por exemplo 800,00, ou deixe em branco.') : null;
