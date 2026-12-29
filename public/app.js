@@ -296,10 +296,21 @@ function installForm(then) {
 const installPanel = () => (installed() ? '' : `<section class="panel"><div class="head"><h2>Usar como aplicativo</h2></div><p class="muted">Ícone na tela inicial, tela cheia e uso sem internet.</p><div class="actions" style="justify-content:start;margin-top:14px"><button data-act="install">${ic('device')}Ver passo a passo</button></div></section>`);
 // ---------- novidades ----------
 const newsPanel = () => `<section class="panel"><div class="head" style="margin:0"><div><h2>Novidades</h2><p class="muted small">Última versão: ${NEWS[0].date}</p></div><button data-act="news">Ver novidades</button></div></section>`;
+// Um item pode ter um botão que leva à tela: o quarto campo é o nome dele em NEWS_GO.
+const NEWS_GO = {
+  divisao: () => {
+    const k = localStorage.getItem('gastos-divisao');
+    return { label: 'Personalizar divisão', info: SPLITS[k] ? `Você escolheu a divisão ${k}. Agora pode trocar pelas suas próprias porcentagens ou usar sem limites.` : '', run: () => { ruleForm(); $('#dialog [value=outra]').click(); } };
+  },
+};
+const newsItem = ([icon, title, info, to]) => {
+  const go = NEWS_GO[to]?.();
+  return point(icon, title, (go?.info || info) + (go ? `<button type="button" class="primary" data-act="newsGo" data-to="${to}">${go.label}</button>` : ''));
+};
 function newsForm(list = NEWS) {
   const d = $('#dialog');
   if ($('#toast', d)) document.body.append($('#toast'));
-  d.innerHTML = `<form method="dialog"><header><h2 id="dtitle">Novidades</h2><button aria-label="Fechar">${ic('x')}</button></header>${list.map((n) => `<section class="wide news"><p class="muted small">${n.date}</p>${points(...n.items.map((x) => point(...x)))}</section>`).join('')}<div class="actions wide"><button class="primary">Entendi</button></div></form>`;
+  d.innerHTML = `<form method="dialog"><header><h2 id="dtitle">Novidades</h2><button aria-label="Fechar">${ic('x')}</button></header>${list.map((n) => `<section class="wide news"><p class="muted small">${n.date}</p>${points(...n.items.map(newsItem))}</section>`).join('')}<div class="actions wide"><button class="primary">Entendi</button></div></form>`;
   localStorage.setItem('gastos-versao', String(NEWS[0].v));
   d.showModal();
 }
@@ -1140,7 +1151,7 @@ const splitStrip = (parts) => `<span class="strip3" aria-hidden="true">${parts.m
 const ruleCard = (k, on, title, tag, rest) => `<label><input type="radio" name="split" value="${k}" ${on ? 'checked' : ''}><span class="grow"><span class="row"><b>${title}</b><span class="muted small">${tag}</span></span>${rest}</span></label>`;
 const ruleCards = (on) => `<div class="rules" role="radiogroup" aria-label="Divisão">${Object.entries(SPLITS).map(([k, p]) => ruleCard(k, k === on, k, RULE_TEXT[k], `${splitStrip(p)}<span class="muted small">${p[0]}% essenciais, ${p[1]}% pessoais, ${p[2]}% guardar</span>`)).join('')}${ownRule(on)}${ruleCard('nenhum', on === 'nenhum', 'Nenhum', 'Sem limites', '<span class="muted small">Só acompanhe seus gastos, sem aviso de limite.</span>')}</div>`;
 function ownRule(on) {
-  const mine = on !== 'nenhum' && !SPLITS[on], parts = mine ? on.split('-') : [50, 30, 20];
+  const mine = on !== 'nenhum' && !SPLITS[on], parts = on === 'nenhum' ? [50, 30, 20] : on.split('-');
   const part = (i, label) => field(`${label} (%)`, input(`p${i}`, parts[i], `type="number" inputmode="numeric" min="0" max="100" data-part ${req('Informe.')}`));
   return `<div class="own">${ruleCard('outra', mine, 'Personalizado', 'Do seu jeito', '<span class="muted small">Você escolhe quanto vai para cada parte.</span>')}<div class="own-parts" ${mine ? '' : 'hidden'}>${part(0, 'Essenciais')}${part(1, 'Pessoais')}${part(2, 'Guardar')}<p class="small muted" aria-live="polite">Soma 100%. Está certo.</p></div></div>`;
 }
@@ -1269,7 +1280,7 @@ function moveForm(g) {
 
 const ACTS = {
   plan: () => { txForm(null, Number(planFilter.match(/^c(\d+)/)?.[1]) || S.cards[0]?.id); $('#dialog form').plan[1].click(); },
-  tour, privacy: privacyForm, install: () => installForm(), news: () => newsForm(), update: () => location.reload(), installNow: () => guard(installNow()), tx: () => txForm(), reserve: () => reserveForm(),
+  tour, newsGo: (d) => { $('#dialog').close(); NEWS_GO[d.to]().run(); }, privacy: privacyForm, install: () => installForm(), news: () => newsForm(), update: () => location.reload(), installNow: () => guard(installNow()), tx: () => txForm(), reserve: () => reserveForm(),
   csv: () => { const y = month.slice(0, 4); guard(api('GET', `export.csv?year=${y}`).then((t) => download(`gastos-${y}.csv`, 'text/csv;charset=utf-8', t))); },
   snooze: () => { localStorage.setItem('gastos-adiar', String(Date.now() + 7 * 864e5)); render(); },
   clear: () => { Object.assign(filter, { q: '', cat: '', kind: '' }); render(); },
@@ -1311,7 +1322,7 @@ document.addEventListener('click', (e) => {
   if (d.paid) { guard(setPaid(Number(d.paid), el.getAttribute('aria-pressed') !== 'true')); return; }
   if (d.tab) { if (e.ctrlKey || e.metaKey) return; e.preventDefault(); goTab(d.tab); }
   else if (d.month) { hideTip(); goMonth(d.month); }
-  else if (d.act) ACTS[d.act]();
+  else if (d.act) ACTS[d.act](d);
   else if (d.cat) { Object.assign(filter, { q: '', kind: 'gasto', cat: d.cat }); goTab('lancamentos'); }
   else if (d.move) moveForm(find('goals', d.move));
   else if (d.pay) payForm(find('cards', d.pay), d.invoice);

@@ -232,7 +232,7 @@ details .steps span:not(.mark) { color: var(--ink); }
 .strip3 { display: flex; gap: 2px; height: 8px; margin: 8px 0; } .strip3 i { border-radius: 3px; background: var(--c); }
 
 #update { position: sticky; top: 8px; z-index: 18; display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; padding: 10px 10px 10px 16px; border-radius: 12px; background: var(--track); }
-.news { display: grid; gap: 14px; } .news + .news { border-top: 1px solid var(--grid); padding-top: 16px; }
+.news { display: grid; gap: 14px; } .news .points button { display: block; margin-top: 10px; } .news + .news { border-top: 1px solid var(--grid); padding-top: 16px; }
 
 #privacy { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 24px; font-size: 14px; color: var(--muted); }
 
