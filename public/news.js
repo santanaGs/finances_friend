@@ -2,6 +2,9 @@
 // Ao publicar algo que as pessoas vão notar, acrescente um item no começo com o próximo número:
 // quem estiver com o site aberto recebe o aviso para atualizar e, depois, vê a lista uma vez.
 const NEWS = [
+  { v: 4, date: '29 de dezembro de 2026', items: [
+    ['shield', 'Seus dados são só seus', 'Não temos acesso a nenhum dado financeiro seu. Toque em Entenda, no fim de cada tela, para ver como funciona.'],
+  ] },
   { v: 3, date: '29 de dezembro de 2026', items: [
     ['lock', 'Cópia dos dados com senha', 'Ao baixar uma cópia, crie uma senha. Sem ela, ninguém abre o arquivo. As cópias antigas continuam funcionando.'],
   ] },

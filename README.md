@@ -4,6 +4,7 @@ Controle de gastos que roda inteiro no navegador: contas, cartões e faturas, co
 
 ## Onde ficam os dados
 
+- Quem mantém o site não tem acesso a nenhum dado financeiro das pessoas.
 - Só no navegador de quem usa (IndexedDB). Não há login, servidor de dados nem estatísticas de uso, e o site é impedido de enviar dados para outros endereços.
 - Cada navegador tem os seus dados: eles não passam do computador para o celular sozinhos.
 - Limpar os dados do navegador apaga tudo. Em Planejamento, use **Baixar cópia** e, para recuperar ou mudar de aparelho, **Restaurar cópia**.

@@ -289,7 +289,7 @@ function installSteps(only) {
 function installForm(then) {
   const d = $('#dialog');
   if ($('#toast', d)) document.body.append($('#toast'));
-  d.innerHTML = `<form method="dialog"><header><h2 id="dtitle">Coloque na tela inicial</h2><button aria-label="Fechar">${ic('x')}</button></header><p class="wide">Abre como aplicativo e funciona sem internet.</p><div class="wide">${installSteps(isIOS || isAndroid)}</div><div class="actions wide"><button>${then ? 'Agora não' : 'Entendi'}</button></div></form>`;
+  d.innerHTML = `<form method="dialog"><header><h2 id="dtitle">Coloque na tela inicial</h2><button aria-label="Fechar">${ic('x')}</button></header><p class="wide">Abre como aplicativo e funciona sem internet. Seus dados ficam só no seu aparelho: não temos acesso a eles.</p><div class="wide">${installSteps(isIOS || isAndroid)}</div><div class="actions wide"><button>${then ? 'Agora não' : 'Entendi'}</button></div></form>`;
   d.addEventListener('close', () => { localStorage.setItem('gastos-instalar', 'visto'); if (then) then(); }, { once: true });
   d.showModal();
 }
@@ -331,15 +331,24 @@ function openings() {
 }
 const point = (icon, title, info) => `<li><span class="ico">${ic(icon)}</span><span class="grow"><b>${title}</b><span class="muted">${info}</span></span></li>`;
 const points = (...p) => `<ul class="points">${p.join('')}</ul>`;
+const PRIVATE = 'Não temos acesso a nenhum dado financeiro seu';
+const privacyBody = () => `<p>Quem criou este site não vê, não recebe e não guarda suas informações.</p>${points(
+  point('shield', 'Nada chega até nós', 'Salário, saldos, gastos e dívidas não são enviados para ninguém.'),
+  point('device', 'Fica salvo só neste aparelho', 'Os dados só saem daqui se você baixar uma cópia.'),
+  point('lock', 'Sem cadastro e sem senha de banco', 'Nunca pedimos CPF, número de cartão nem acesso à sua conta.'),
+  point('help', 'Quer conferir?', 'Ligue o modo avião: depois de aberto, o site continua funcionando, porque não depende de nós.'))}`;
+function privacyForm() {
+  const d = $('#dialog');
+  if ($('#toast', d)) document.body.append($('#toast'));
+  d.innerHTML = `<form method="dialog"><header><h2 id="dtitle">${PRIVATE}</h2><button aria-label="Fechar">${ic('x')}</button></header><div class="wide news">${privacyBody()}<p class="muted small">Quem usa este mesmo navegador consegue ver seus dados. Prefira um aparelho só seu.</p></div><div class="actions wide"><button class="primary">Entendi</button></div></form>`;
+  d.showModal();
+}
 function tourSteps(first) {
   const income = () => sum(S.tx.filter((t) => t.kind === 'entrada')) || salaryOf()?.amount || 0;
   const values = (v) => `<dl class="split-mini">${Object.keys(GROUPS).map((k, i) => `<div><dt>${GROUPS[k][1]}</dt><dd>${money(Math.round(v * SPLITS[splitName()][i] / 100))}</dd></div>`).join('')}</dl>`;
-  const privacy = { title: 'Não temos acesso aos seus dados', body: () => `<p>Suas informações financeiras são só suas. Aqui não tem cadastro nem login.</p>${points(
-    point('shield', 'Nada chega até nós', 'Salário, saldos, gastos e dívidas nunca são enviados.'),
-    point('device', 'Fica salvo só no seu navegador', 'Tudo é gravado neste aparelho. Só sai daqui se você baixar uma cópia.'),
-    point('lock', 'Apenas você consegue ver', 'Quem usa este mesmo navegador também consegue abrir. Prefira um aparelho só seu.'))}` };
+  const privacy = { title: PRIVATE, body: privacyBody };
   const rule = { title: 'Como você quer dividir seu dinheiro?', body: () => `<p class="muted">Você pode mudar quando quiser.</p>${ruleCards(splitName())}`, next: async (f) => { localStorage.setItem('gastos-divisao', f.split); render(); } };
-  const salary = { title: 'Qual é o seu salário?', body: () => `<div class="fields">${salaryFields(salaryOf())}</div><div class="demo" aria-live="polite"></div>`, later: true,
+  const salary = { title: 'Qual é o seu salário?', body: () => `<p class="muted">Fica só neste aparelho. Nós não vemos este valor.</p><div class="fields">${salaryFields(salaryOf())}</div><div class="demo" aria-live="polite"></div>`, later: true,
     ready: (form) => {
       salaryDay(form);
       const show = () => { $('.demo', form).innerHTML = values(parseMoney(form.amount.value) || 0); };
@@ -359,7 +368,7 @@ function tourSteps(first) {
   const welcome = { title: 'Saiba quanto sobra no fim do mês', body: () => `<p>Em dois passos você já tem uma base:</p>${points(
       point('pie', 'Escolha como dividir seu dinheiro', 'Entre o essencial, o pessoal e o que vai guardar.'),
       point('income', 'Informe seu salário', 'O sistema calcula quanto vai para cada parte.'),
-      point('shield', 'Só você vê seus dados', 'Não temos acesso a nenhuma informação sua.'))}<div><button type="button" class="link" style="margin-left:-10px" data-act="restore">Já tenho uma cópia dos meus dados</button></div>` };
+      point('shield', 'Só você vê seus dados', 'Não temos acesso a nenhum dado financeiro seu.'))}<div><button type="button" class="link" style="margin-left:-10px" data-act="restore">Já tenho uma cópia dos meus dados</button></div>` };
   return first ? [welcome, privacy, rule, salary, ready] : [privacy, rule, ...(salaryOf() ? [] : [salary]), ...how];
 }
 function tour() {
@@ -626,7 +635,7 @@ const views = {
     <div class="cols"><section class="panel"><div class="head"><div><h2>Limites por categoria</h2><p class="muted small">${total ? `Seus limites somam ${money(total)} por mês.` : 'Clique em uma categoria para definir quanto quer gastar por mês.'} Valores de ${mName(month)}.</p></div><button data-act="category">${ic('plus')}Nova categoria</button></div>${cats('gasto')}</section>
       <div class="stack"><section class="panel"><div class="head"><h2>Categorias de entrada</h2></div>${cats('entrada')}</section>
       <section class="panel narrow-only"><div class="head"><h2>Aparência</h2></div>${themePick('tema-painel')}<p class="muted small" style="margin-top:10px">No automático, acompanha o seu aparelho.</p></section>
-      <section class="panel"><div class="head"><h2>Seus dados</h2></div><p class="muted">Não temos acesso a nenhuma informação sua. Tudo fica salvo só neste navegador e não aparece em outro aparelho. Quem usa este mesmo navegador consegue ver. Se você limpar os dados do navegador, tudo se perde, então baixe uma cópia de tempos em tempos.</p><div class="actions" style="justify-content:start;margin-top:14px"><button data-act="csv">Planilha de ${month.slice(0, 4)}</button><button data-act="backup">Baixar cópia</button><button data-act="restore">Restaurar cópia</button></div><details><summary>Usar em dois lugares</summary><ol class="steps"><li><span class="mark" aria-hidden="true">1</span><span>Onde estão os dados mais novos, toque em <b>Baixar cópia</b> e crie uma senha.</span></li><li><span class="mark" aria-hidden="true">2</span><span>Se for outro aparelho, envie o arquivo para ele.</span></li><li><span class="mark" aria-hidden="true">3</span><span>No outro lugar, em Planejamento, toque em <b>Restaurar cópia</b> e digite a senha.</span></li></ol><p class="muted small">Vale nos dois sentidos, entre o computador e o site. A cópia troca tudo, então use um lugar de cada vez.</p></details></section>${installPanel()}${newsPanel()}</div></div>`;
+      <section class="panel"><div class="head"><h2>Seus dados</h2></div><p><b>Não temos acesso a nenhum dado financeiro seu.</b></p><p class="muted" style="margin-top:4px">Tudo fica salvo só neste navegador e não aparece em outro aparelho. Se ele for limpo, tudo se perde, então baixe uma cópia de tempos em tempos.</p><div class="actions" style="justify-content:start;margin-top:14px"><button data-act="csv">Planilha de ${month.slice(0, 4)}</button><button data-act="backup">Baixar cópia</button><button data-act="restore">Restaurar cópia</button></div><details><summary>Usar em dois lugares</summary><ol class="steps"><li><span class="mark" aria-hidden="true">1</span><span>Onde estão os dados mais novos, toque em <b>Baixar cópia</b> e crie uma senha.</span></li><li><span class="mark" aria-hidden="true">2</span><span>Se for outro aparelho, envie o arquivo para ele.</span></li><li><span class="mark" aria-hidden="true">3</span><span>No outro lugar, em Planejamento, toque em <b>Restaurar cópia</b> e digite a senha.</span></li></ol><p class="muted small">Vale nos dois sentidos, entre o computador e o site. A cópia troca tudo, então use um lugar de cada vez.</p></details></section>${installPanel()}${newsPanel()}</div></div>`;
   },
 };
 
@@ -1240,7 +1249,7 @@ function moveForm(g) {
 
 const ACTS = {
   plan: () => { txForm(null, Number(planFilter.match(/^c(\d+)/)?.[1]) || S.cards[0]?.id); $('#dialog form').plan[1].click(); },
-  tour, install: () => installForm(), news: () => newsForm(), update: () => location.reload(), installNow: () => guard(installNow()), tx: () => txForm(), reserve: () => reserveForm(),
+  tour, privacy: privacyForm, install: () => installForm(), news: () => newsForm(), update: () => location.reload(), installNow: () => guard(installNow()), tx: () => txForm(), reserve: () => reserveForm(),
   csv: () => { const y = month.slice(0, 4); guard(api('GET', `export.csv?year=${y}`).then((t) => download(`gastos-${y}.csv`, 'text/csv;charset=utf-8', t))); },
   snooze: () => { localStorage.setItem('gastos-adiar', String(Date.now() + 7 * 864e5)); render(); },
   clear: () => { Object.assign(filter, { q: '', cat: '', kind: '' }); render(); },
@@ -1323,6 +1332,7 @@ document.addEventListener('keydown', (e) => {
 });
 $('#new').innerHTML = `${ic('plus')}<span>Novo<span class="wide-only"> lançamento</span></span>`;
 $('#new').setAttribute('aria-label', 'Novo lançamento');
+$('#privacy').innerHTML = `${ic('lock')}<span>Não temos acesso aos seus dados financeiros. Eles ficam só neste aparelho.</span><button class="link" data-act="privacy">Entenda</button>`;
 $('#theme').innerHTML = themePick('tema', true);
 for (const [id, i] of [['prev', 'left'], ['next', 'right'], ['mprev', 'left'], ['mnext', 'right']]) $(`#${id}`).innerHTML = ic(i);
 $('#new').onclick = () => S && (tab === 'parcelas' ? ACTS.plan() : txForm());
