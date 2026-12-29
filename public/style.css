@@ -110,9 +110,17 @@ header button { white-space: nowrap; }
 
 /* Divisão do que entra */
 .split-list { list-style: none; margin: 16px 0 12px; padding: 0; display: grid; gap: 20px; } .split-list li { display: flex; gap: 14px; } .split-list .grow { min-width: 0; }
-.split-list .row { display: flex; justify-content: space-between; gap: 12px; } .split-list .num { white-space: nowrap; } .split-list .bullet { margin: 8px 0 6px; } .bullet.over { --c: var(--out); }
+.split-list .row { display: flex; justify-content: space-between; gap: 12px; } .split-list .num { white-space: nowrap; } .split-list .bullet { margin: 8px 0 6px; } 
 .tips { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 32px !important; }
 .split-mini { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 12px 0 0; } .split-mini dt { font-size: 14px; color: var(--muted); } .split-mini dd { margin: 0; font-size: 20px; font-weight: 650; } .split-mini .small { font-size: 14px; font-weight: 400; }
+.split-list .row.small .late, .split-cards .late { font-weight: 600; }
+.alert { display: flex; gap: 12px; align-items: flex-start; margin: 12px 0 0; padding: 12px 14px; border-radius: 8px; background: color-mix(in srgb, var(--bad) 12%, var(--surface)); } .alert svg { flex: none; color: var(--bad-ink); margin-top: 1px; }
+.split-cards { list-style: none; margin: 16px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 32px; } .split-cards li > span, .split-cards li > b { display: block; } .split-cards li > b { font-size: 24px; font-weight: 650; } .split-cards .bullet { margin: 8px 0 8px; }
+
+/* Dicas */
+.links { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; align-items: start; } .links ul { list-style: none; margin: 8px 0 0; padding: 0; }
+.links a { display: block; margin: 0 -8px; padding: 12px 8px; border-radius: 8px; color: var(--ink); text-decoration: none; } .links a:hover { background: var(--hover); } .links li + li { border-top: 1px solid var(--grid); }
+.links a > * { display: block; } .links b { color: var(--accent); } .links a:hover b { text-decoration: underline; } .links svg { width: 15px; height: 15px; margin-left: 6px; vertical-align: -1px; }
 
 /* Análise */
 .map { position: relative; }
@@ -221,7 +229,7 @@ label.check { display: flex; align-items: center; gap: 10px; font-size: 16px; fo
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 
-@media (max-width: 1020px) { .cols { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 1020px) { .links { grid-template-columns: minmax(0, 1fr); } .cols { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 860px) {
   body { display: block; padding-bottom: calc(68px + env(safe-area-inset-bottom)); }
   aside { position: fixed; inset: auto 0 0; height: auto; z-index: 20; padding: 4px 4px calc(4px + env(safe-area-inset-bottom)); }
@@ -229,7 +237,7 @@ label.check { display: flex; align-items: center; gap: 10px; font-size: 16px; fo
   nav { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; }
   nav a { flex-direction: column; justify-content: center; gap: 2px; min-height: 56px; padding: 4px 0; font-size: 12px; }
   /* No celular a barra comporta 5 itens; Parcelas abre por Contas, e Análise, pelo Resumo. */
-  nav [data-tab=parcelas], nav [data-tab=analise] { display: none; }
+  nav [data-tab=parcelas], nav [data-tab=analise], nav [data-tab=dicas] { display: none; }
   nav .l { display: none; } nav .s { display: inline; }
   .page { padding: 16px 16px 28px; }
   button, .link { min-height: 44px; }
@@ -244,6 +252,7 @@ label.check { display: flex; align-items: center; gap: 10px; font-size: 16px; fo
   #toast { bottom: calc(80px + env(safe-area-inset-bottom)); width: max-content; }
 }
 @media (max-width: 700px) {
+  .split-cards { grid-template-columns: minmax(0, 1fr); }
   .plan-row summary { grid-template-columns: 36px minmax(0, 1fr) auto; gap: 8px 12px; } .plan-row .prog { grid-column: 2 / -1; grid-row: 2; } .chev { display: none; }
   .plan-body { padding-left: 8px; }
   /* Colunas viram linhas: os 12 valores não cabem lado a lado. */
