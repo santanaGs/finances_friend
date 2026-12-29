@@ -480,7 +480,7 @@ const views = {
       return `<section class="panel"><div class="head"><h3 style="margin:0;font-size:16px"><button class="link" style="margin-left:-10px;font-weight:650" data-edit-card="${c.id}" aria-label="Editar ${esc(c.name)}">${ic('card')}${esc(c.name)}</button></h3><div class="actions" style="margin:0"><button data-buy="${c.id}">Lançar compra</button>${inv.pending ? `<button data-pay="${c.id}" data-invoice="${month}">Pagar fatura</button>` : items.length ? `<button data-unpay="${c.id}">Reabrir fatura</button>` : ''}</div></div>
         <div class="cols even"><div class="stat"><span class="muted small">Fatura de ${mName(month)}</span><b>${money(inv.total)}</b><span class="small muted">${status}${inv.pending && inv.open !== inv.total ? `. Em aberto: ${money(inv.open)}` : ''}</span></div>
         <div>${lim ? `<div class="head small" style="margin:0"><span class="muted">Limite usado</span><span>${money(c.used)} de ${money(lim)}</span></div><div class="track ${p > 1 ? 'bad' : p >= 0.8 ? 'warn' : ''}"><i style="width:${Math.max(0, Math.min(100, p * 100))}%"></i></div><span class="small ${p > 1 ? 'late' : 'muted'}">${p > 1 ? `Passou ${money(c.used - lim)} do limite` : `Disponível: ${money(lim - c.used)}`}</span>` : '<span class="muted small">Sem limite cadastrado</span>'}
-        ${current !== month ? `<div class="small" style="margin-top:6px"><button class="link" style="margin-left:-10px" data-month="${current}">Compras de hoje entram na fatura de ${mName(current)}</button></div>` : ''}</div></div>
+        ${current !== month ? `<div class="small" style="margin-top:6px"><button class="link" style="margin-left:-10px;text-align:left" data-month="${current}">Compras de hoje entram na fatura de ${mName(current)}</button></div>` : ''}</div></div>
         ${items.length ? `<div style="margin-top:14px;border-top:1px solid var(--grid)">${list(items.map((t) => row({ icon: catIcon(t), title: esc(t.description), meta: groupTag(t) + [dShort(t.date), esc(catName(t.category_id)), nth(t), t.kind === 'entrada' ? 'estorno' : ''].filter(Boolean).join(', '), value: `${t.kind === 'entrada' ? '− ' : ''}${money(t.amount)}`, attrs: `data-edit-tx="${t.id}"` })))}</div>` : ''}
       </section>`;
     }).join('') : '<section class="panel"><p class="empty">Cadastre seus cartões com os dias de fechamento e vencimento. Cada compra vai sozinha para a fatura certa, inclusive as parcelas.</p></section>'}
@@ -523,8 +523,8 @@ const views = {
   lancamentos() {
     return `<section class="panel">
       <div class="filters"><input id="q" type="search" placeholder="Buscar pela descrição" aria-label="Buscar pela descrição" value="${esc(filter.q)}">
-      <select id="fkind" aria-label="Tipo"><option value="">Entradas e gastos</option><option value="gasto">Só gastos</option><option value="entrada">Só entradas</option></select>
-      <select id="fcat" aria-label="Categoria"><option value="">Todas as categorias</option>${S.categories.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join('')}<option value="none">Sem categoria</option></select></div>
+      <select id="fkind" aria-label="Tipo"><option value="">Todos os tipos</option><option value="gasto">Só gastos</option><option value="entrada">Só entradas</option></select>
+      <select id="fcat" aria-label="Categoria"><option value="">Categorias</option>${S.categories.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join('')}<option value="none">Sem categoria</option></select></div>
       <div id="txs"></div></section>`;
   },
 
@@ -534,7 +534,7 @@ const views = {
     const group = (kind, title) => {
       const rows = S.recurring.filter((r) => r.kind === kind);
       return rows.length ? `<section class="panel"><div class="head"><h2>${title}</h2><span class="num"><b>${money(sum(active.filter((r) => r.kind === kind)))}</b> <span class="muted small">por mês</span></span></div>
-        ${list(rows.map((r) => row({ icon: catIcon(r), title: esc(r.description), meta: groupTag(r) + [r.business_day ? `${r.business_day}º dia útil` : `Dia ${r.day}`, esc(catName(r.category_id)), esc(sourceName(r) || r.method), r.start_month > now ? `a partir de ${mYear(r.start_month)}` : '', r.end_month ? `até ${mYear(r.end_month)}` : ''].filter(Boolean).join(', '), value: signedMoney(r), cls: kind === 'entrada' ? 'plus' : '', attrs: `data-edit-recurring="${r.id}"` })))}</section>` : '';
+        ${list(rows.map((r) => row({ icon: catIcon(r), title: esc(r.description), meta: groupTag(r) + [r.business_day ? `${r.business_day}º dia útil` : `Dia ${r.day}`, esc(catName(r.category_id)), esc(sourceName(r) || r.method), r.start_month > now ? `desde ${mShort(r.start_month)}` : '', r.end_month ? `até ${mShort(r.end_month)}` : ''].filter(Boolean).join(', '), value: signedMoney(r), cls: kind === 'entrada' ? 'plus' : '', attrs: `data-edit-recurring="${r.id}"` })))}</section>` : '';
     };
     return `<div class="head" style="margin:0"><p class="muted">Cadastre uma vez e entra sozinho todo mês.</p><button data-act="recurring">${ic('plus')}Novo fixo</button></div>
       ${S.recurring.length ? group('entrada', 'Entradas') + group('gasto', 'Gastos') : '<section class="panel"><p class="empty">Cadastre aqui salário, aluguel, internet, academia e assinaturas. O ano inteiro já fica previsto.</p></section>'}`;

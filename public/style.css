@@ -246,7 +246,7 @@ form.tour { display: block; } form.tour > header { margin: -8px 0 16px; gap: 24p
 
 @media (max-width: 1020px) { .links { grid-template-columns: minmax(0, 1fr); } .cols { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 860px) {
-  body { display: block; padding-bottom: calc(68px + env(safe-area-inset-bottom)); }
+  body { display: block; padding-bottom: calc(136px + env(safe-area-inset-bottom)); }
   aside { position: fixed; inset: auto 0 0; height: auto; display: block; overflow: visible; z-index: 20; background: var(--surface); border-top: 1px solid var(--grid); padding: 4px 4px calc(4px + env(safe-area-inset-bottom)); }
   .brand { display: none; } .narrow-only { display: block; }
   nav { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; }
@@ -259,15 +259,21 @@ form.tour { display: block; } form.tour > header { margin: -8px 0 16px; gap: 24p
   .strip, .wide-only { display: none; }
   .stepper { display: flex; align-items: center; justify-content: space-between; }
   .stepper button { background: none; width: 48px; padding: 0; } .stepper strong::first-letter { text-transform: uppercase; }
-  #period { display: block; margin-bottom: 12px; } #now { display: flex; margin: 0 auto; }
-  main, .stack { gap: 12px; } .panel { padding: 20px 18px; } nav a[aria-current] { background: none; }
-  .hero .side { text-align: left; }
+  header { margin-bottom: 8px; min-height: 44px; }
+  /* Mês e atalho na mesma linha; o botão de lançar fica ao alcance do polegar. */
+  #period { margin-bottom: 12px; } #now { flex: none; margin-right: -10px; }
+  .stepper { flex: 1; background: var(--surface); border-radius: 12px; }
+  #new { position: fixed; right: 16px; bottom: calc(80px + env(safe-area-inset-bottom)); z-index: 19; width: 56px; height: 56px; padding: 0; border-radius: 18px; box-shadow: 0 4px 16px rgb(8 14 30 / .28); } #new span { display: none; } #new .ic { width: 24px; height: 24px; }
+  main, .stack { gap: 12px; } .panel { padding: 20px 18px; } nav a[aria-current] { background: none; } nav a .ic { box-sizing: content-box; padding: 3px 14px; border-radius: 14px; transition: background-color var(--fast); } nav a[aria-current] .ic { background: var(--track); }
+  /* Valores secundários em linhas: nome à esquerda, valor à direita. */
+  .hero .side { flex: 1 1 100%; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; text-align: left; } .hero .side b { font-size: 18px; } .hero .side .small { flex-basis: 100%; text-align: right; }
+  .split { margin: 16px 0 10px; } .parts { display: grid; gap: 6px; margin-top: 12px; } .parts > div { display: flex; justify-content: space-between; align-items: center; gap: 12px; } .parts dd { font-size: 16px; }
   .cols.even, .tips { grid-template-columns: minmax(0, 1fr); }
   .split-list .row.small { flex-direction: column; gap: 0; } .split-list .row.small .num { text-align: left; }
   #toast { bottom: calc(80px + env(safe-area-inset-bottom)); width: max-content; }
 }
 @media (max-width: 700px) {
-  .split-cards { grid-template-columns: minmax(0, 1fr); } .split-cards li > b { font-size: 20px; }
+  .split-cards { grid-template-columns: minmax(0, 1fr); } .split-cards li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; } .split-cards li > b { font-size: 16px; } .split-cards li > :nth-child(n+3) { grid-column: 1 / -1; }
   .plan-row summary { grid-template-columns: 36px minmax(0, 1fr) auto; gap: 8px 12px; } .plan-row .prog { grid-column: 2 / -1; grid-row: 2; } .chev { display: none; }
   .plan-body { padding-left: 8px; }
   /* Colunas viram linhas: os 12 valores não cabem lado a lado. */
@@ -276,10 +282,19 @@ form.tour { display: block; } form.tour > header { margin: -8px 0 16px; gap: 24p
   .fall .m { order: -1; text-align: left; } .fall .b { height: 14px; width: calc(var(--v) * 100%); min-width: 2px; border-radius: 0 4px 4px 0; } .fall .v { order: 1; text-align: right; }
 }
 @media (max-width: 560px) {
-  .list li.has { flex-wrap: wrap; gap: 0; padding-bottom: 8px; } .list li.has .rowbtn, .list li.has .rowtxt { flex: 1 0 100%; }
-  .act { margin: 0 8px 0 56px; width: auto; min-width: 140px; } span.act { text-align: left; min-width: 0; } button.act[aria-pressed=true] { justify-content: flex-start; padding-left: 0; }
+  /* Nome e valor na primeira linha, detalhes na largura toda e, embaixo, o tipo e a ação. */
+  .list :is(.rowbtn, .rowtxt):has(.meta) { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; gap: 0 12px; align-content: center; padding-block: 12px; }
+  .list :is(.rowbtn, .rowtxt):has(.meta) .grow { display: contents; } .list :has(> .grow > .meta) .t { overflow-wrap: anywhere; }
+  .list :has(> .grow > .meta) > .ico { grid-row: 1 / span 2; align-self: start; margin-top: 2px; } .list :has(> .grow > .meta) > .num { grid-area: 1 / 3; align-self: start; }
+  .list .meta { grid-column: 2 / -1; grid-row: 2; } .list .meta:has(> .tag) { display: flex; flex-direction: column-reverse; align-items: flex-start; gap: 4px; }
+  .list li { position: relative; } .list li:has(button.act):not(:has(.tag)) .rowbtn { padding-bottom: 38px; }
+  .act { position: absolute; right: 0; bottom: 2px; width: auto; margin: 0; } button.act { padding: 6px 8px; } span.act { display: none; }
   dialog { width: 100%; max-width: 100%; margin: auto 0 0; border-radius: 20px 20px 0 0; padding: 20px 16px calc(20px + env(safe-area-inset-bottom)); max-height: 94dvh; }
-  .filters select { flex: 1 1 120px; }
+  .filters { gap: 8px; } .filters select { flex: 1 1 120px; }
+  .head > .actions:has(> :nth-child(2)) { flex: 1 1 auto; } .head > .actions:has(> :nth-child(2)) > button { flex: 1; white-space: nowrap; }
+  form .check { grid-column: 1 / -1; min-height: 44px; padding: 0 !important; }
+  /* Salvar fica sempre à vista, mesmo com o formulário comprido. */
+  dialog form > .actions { position: sticky; bottom: calc(-20px - env(safe-area-inset-bottom)); z-index: 1; margin: 0 -16px calc(-20px - env(safe-area-inset-bottom)); padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); background: var(--surface); border-top: 1px solid var(--grid); }
   .split-mini { grid-template-columns: minmax(0, 1fr); gap: 6px; } .split-mini > div { display: flex; justify-content: space-between; align-items: baseline; }
   .actions .primary { flex: 1; }
 }
