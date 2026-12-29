@@ -3,6 +3,9 @@
 // quem estiver com o site aberto recebe o aviso para atualizar e, depois, vê a lista uma vez.
 // O quarto campo de um item, opcional, põe um botão que leva à tela (veja NEWS_GO em app.js).
 const NEWS = [
+  { v: 10, date: '29 de dezembro de 2026', items: [
+    ['calc', 'Simule uma compra', 'Veja como ficam os próximos meses e os seus limites antes de comprar, à vista ou parcelado. Fica no menu, em Simulação.', 'simular'],
+  ] },
   { v: 9, date: '29 de dezembro de 2026', items: [
     ['device', 'Adicione o app à tela inicial', 'O passo a passo para Android e iPhone agora fica no Menu, na barra de baixo do celular.'],
   ] },
