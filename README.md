@@ -7,7 +7,8 @@ Controle de gastos que roda inteiro no navegador: contas, cartões e faturas, co
 - Só no navegador de quem usa (IndexedDB). Não há login, servidor de dados nem estatísticas de uso, e o site é impedido de enviar dados para outros endereços.
 - Cada navegador tem os seus dados: eles não passam do computador para o celular sozinhos.
 - Limpar os dados do navegador apaga tudo. Em Planejamento, use **Baixar cópia** e, para recuperar ou mudar de aparelho, **Restaurar cópia**.
-- No iPhone, adicione o site à Tela de Início antes de começar e use sempre por lá.
+- No iPhone, adicione o site à Tela de Início antes de começar e use sempre por lá. O passo a passo para Android e iPhone está em Planejamento, em **Usar como aplicativo**.
+- A cópia também serve para levar os dados de um lugar para outro. Ela substitui tudo: os dois lados não se juntam.
 
 ## Publicar na Vercel
 

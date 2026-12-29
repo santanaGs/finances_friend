@@ -164,6 +164,7 @@ header button { white-space: nowrap; }
 .rowbtn, .rowtxt { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: flex-start; gap: 12px; min-height: 60px; padding: 8px; text-align: left; font-weight: 400; }
 .rowbtn { border: 0; background: none; } .rowbtn:hover { background: var(--hover); }
 .rowbtn .t, .rowtxt .t { display: block; font-weight: 500; } .rowbtn .meta, .rowtxt .meta { display: block; font-size: 14px; color: var(--muted); }
+.tag { display: inline-block; margin-right: 8px; padding: 0 8px; border-radius: 6px; font-size: 12px; font-weight: 600; line-height: 20px; background: var(--quiet); color: var(--ink); } .tag.essencial { background: var(--track); color: var(--accent); } .tag.pessoal { background: color-mix(in srgb, var(--out) 16%, var(--surface)); } .tag.guardar { background: color-mix(in srgb, var(--c3) 18%, var(--surface)); }
 .meta.late { color: var(--bad-ink) !important; }
 .ico { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; flex: none; background: var(--quiet); color: var(--muted); } .ico svg { width: 18px; height: 18px; }
 .num.plus { color: var(--good-ink); } .num.big { font-weight: 600; }
@@ -212,6 +213,10 @@ label.check { display: flex; align-items: center; gap: 10px; font-size: 16px; fo
 .actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
 .actions .danger { margin-right: auto; }
 .error { color: var(--bad-ink); }
+
+.swap { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 0; } .swap div { background: var(--quiet); border-radius: 12px; padding: 12px 14px; } .swap dt { font-size: 14px; color: var(--muted); } .swap dd { margin: 0; font-weight: 600; }
+details .steps span:not(.mark) { color: var(--ink); }
+.install { display: grid; gap: 16px; } .install .primary { width: 100%; margin-bottom: 8px; } .install p { margin-top: 8px; }
 
 /* Escolha da regra */
 .rules { display: grid; gap: 12px; } .rules label { display: flex; align-items: center; gap: 14px; padding: 16px; border-radius: 12px; border: 1px solid var(--axis); font-size: 16px; font-weight: 400; cursor: pointer; transition: background-color var(--fast); }

@@ -83,6 +83,7 @@ const moneyInput = (c) => (c ? plainMoney.format(c / 100) : '');
 
 async function api(method, path, body) {
   const r = await Banco.api(method, path, body);
+  if (method !== 'GET') localStorage.setItem('gastos-mudou', String(Date.now()));
   if (method !== 'GET' && !localStorage.getItem('gastos-inicio')) {
     localStorage.setItem('gastos-inicio', String(Date.now()));
     // Pede ao navegador para não apagar os dados sozinho quando faltar espaço.
@@ -96,10 +97,46 @@ function download(name, type, content) {
   document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 60000);
 }
+// Cópia para guardar ou levar os dados para outro lugar. A data dentro dela evita trocar dados novos por antigos.
+const hour = (at) => new Date(at).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).replace(', ', ' às ');
 async function saveBackup() {
-  download(`gastos-backup-${S.today}.json`, 'application/json', JSON.stringify(await api('GET', 'backup.json')));
-  localStorage.setItem('gastos-copia', String(Date.now()));
+  const at = Date.now(), d = new Date(at), two = (n) => String(n).padStart(2, '0');
+  const text = JSON.stringify({ ...await api('GET', 'backup.json'), saved_at: d.toISOString(), split: splitName() });
+  const name = `gastos-${isoMonth(d)}-${two(d.getDate())}-${two(d.getHours())}h${two(d.getMinutes())}.json`;
+  // No aplicativo do iPhone, a folha de compartilhar é o caminho para salvar em Arquivos.
+  const file = new File([text], name, { type: 'application/json' });
+  if (isIOS && navigator.canShare?.({ files: [file] })) {
+    try { await navigator.share({ files: [file] }); } catch (e) { if (e.name === 'AbortError') return; download(name, 'application/json', text); }
+  } else download(name, 'application/json', text);
+  localStorage.setItem('gastos-copia', String(at));
+  localStorage.setItem('gastos-sync', String(at));
+  localStorage.removeItem('gastos-mudou');
   render();
+}
+async function restoreForm(file) {
+  let b;
+  try { b = JSON.parse(await file.text()); } catch { /* tratado abaixo */ }
+  if (b?.app !== 'gastos' || !Array.isArray(b.tx)) throw new Error('Este arquivo não é um backup deste sistema.');
+  const here = (await api('GET', 'backup.json')).tx.length, at = Date.parse(b.saved_at) || 0;
+  const sync = Number(localStorage.getItem('gastos-sync')) || 0, changed = Number(localStorage.getItem('gastos-mudou')) || 0;
+  const count = (n) => (n === 1 ? '1 lançamento' : `${n} lançamentos`);
+  const lose = here && (changed || !sync), old = here && at && at < sync;
+  const warn = [old ? `Este arquivo é mais antigo que a última cópia usada aqui, de ${hour(sync)}.` : '', lose ? (changed ? `Você mudou coisas aqui em ${hour(changed)}, depois da última cópia. Isso será perdido.` : 'O que está aqui ainda não tem cópia e será perdido.') : ''].filter(Boolean).join(' ');
+  if ($('#dialog').open) $('#dialog').close();
+  openForm({
+    title: 'Restaurar cópia', submit: 'Substituir', done: 'Cópia restaurada.', undo: { label: 'Desfazer', run: () => api('POST', 'restore/undo').then(load) },
+    body: `<dl class="swap wide"><div><dt>No arquivo${at ? `, de ${hour(at)}` : ''}</dt><dd>${count(b.tx.length)}</dd></div><div><dt>Aqui, agora</dt><dd>${here ? count(here) : 'Vazio'}</dd></div></dl>${warn ? `<p class="alert wide">${ic('alert')}<span>${warn}</span></p>` : ''}<p class="wide muted">O arquivo troca tudo o que está aqui. Os dois não se juntam.</p>`,
+    buttons: lose ? [{ label: 'Baixar cópia daqui', run: saveBackup, keep: () => {}, done: 'Cópia baixada. Agora você pode substituir.' }] : [],
+    save: async () => {
+      await api('POST', 'restore', b);
+      localStorage.setItem('gastos-sync', String(at || Date.now())); localStorage.removeItem('gastos-mudou');
+      localStorage.setItem('gastos-copia', String(at || Date.now()));
+      if (SPLITS[b.split]) localStorage.setItem('gastos-divisao', b.split);
+      // Mês vazio logo depois de restaurar parece erro: abre no seguinte se é lá que os dados começam.
+      const next = addMonths(month, 1), has = (m) => b.tx.some((t) => t.month === m);
+      if (!has(month) && has(next)) { month = next; writeUrl(); }
+    },
+  });
 }
 // Os dados só existem neste navegador: lembra da cópia após 7 dias de uso e, depois, a cada 30.
 function backupNote() {
@@ -194,8 +231,37 @@ function planRow(p) {
 const finished = (done) => (done.length ? `<details class="panel"><summary>Compras já quitadas (${done.length})</summary>${list(done.map((p) => row({ icon: catIcon(p), title: esc(p.description), meta: `${esc(sourceName(p) || '')}${sourceName(p) ? ', ' : ''}${p.parcels} parcelas, terminou em ${mYear(p.end)}`, value: money(p.amount) })))}</details>` : '');
 
 // ---------- guia de boas-vindas ----------
-// iPhone ou iPad (que se apresenta como Mac) fora do aplicativo instalado.
-const needsInstall = () => (/iPhone|iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)) && !navigator.standalone;
+// iPad se apresenta como Mac.
+const isIOS = /iPhone|iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+const isAndroid = /Android/.test(navigator.userAgent);
+const installed = () => navigator.standalone === true || matchMedia('(display-mode: standalone)').matches || !!localStorage.getItem('gastos-instalado');
+const needsInstall = () => isIOS && !installed();
+// O Chrome avisa quando dá para instalar com um toque; nos outros, fica o passo a passo.
+let installEvent = null;
+addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvent = e; localStorage.removeItem('gastos-instalado'); if (S && !$('#dialog').open) render(); });
+addEventListener('appinstalled', () => { installEvent = null; localStorage.setItem('gastos-instalado', '1'); if (S) render(); toast('Instalado. Procure o ícone Gastos na tela inicial.'); });
+async function installNow() {
+  const e = installEvent;
+  if (!e) return;
+  installEvent = null;
+  await e.prompt();
+  if ((await e.userChoice).outcome === 'accepted' && $('#dialog .install')) $('#dialog').close();
+}
+const stepList = (...items) => `<ol class="steps">${items.map((x, i) => `<li><span class="mark" aria-hidden="true">${i + 1}</span><span>${x}</span></li>`).join('')}</ol>`;
+function installSteps(only) {
+  const on = isIOS ? 'ios' : 'android', opts = [['android', 'Android'], ['ios', 'iPhone ou iPad']];
+  const now = installEvent ? `<button type="button" class="primary" data-act="installNow">Instalar agora</button>` : '';
+  return `<div class="install">${only ? '' : `<div class="seg">${opts.map(([v, l]) => `<label><input type="radio" name="os" value="${v}" ${v === on ? 'checked' : ''}>${l}</label>`).join('')}</div>`}
+    <div data-os="android" ${on === 'android' ? '' : 'hidden'}>${now}${stepList('Abra este site no <b>Chrome</b>.', 'Toque nos <b>três pontos</b>, no canto da tela.', 'Toque em <b>Adicionar à tela inicial</b> e depois em <b>Instalar</b>.', 'Abra pelo ícone <b>Gastos</b>.')}<p class="muted small">Seus dados continuam os mesmos no Chrome e no aplicativo.</p></div>
+    <div data-os="ios" ${on === 'ios' ? '' : 'hidden'}>${stepList('Abra este site no <b>Safari</b>.', 'Toque em <b>Compartilhar</b>, o quadrado com uma seta para cima. Se não aparecer, toque antes nos <b>três pontos</b>.', 'Role e toque em <b>Adicionar à Tela de Início</b>. Se aparecer <b>Abrir como App Web</b>, deixe ligado.', 'Toque em <b>Adicionar</b> e abra pelo ícone <b>Gastos</b>.')}<p class="muted small">${S.tx.length || S.accounts.length ? 'O aplicativo começa vazio, separado do Safari. Baixe uma cópia aqui e restaure por lá.' : 'Faça isso antes de começar: o que você lançar no Safari não aparece no aplicativo, e o Safari pode apagar dados de sites que ficam dias sem uso.'}</p></div></div>`;
+}
+function installForm() {
+  const d = $('#dialog');
+  if ($('#toast', d)) document.body.append($('#toast'));
+  d.innerHTML = `<form method="dialog"><header><h2 id="dtitle">Coloque na tela inicial</h2><button aria-label="Fechar">${ic('x')}</button></header><div class="wide">${installSteps()}</div><div class="actions wide"><button>Entendi</button></div></form>`;
+  d.showModal();
+}
+const installPanel = () => (installed() ? '' : `<section class="panel"><div class="head"><h2>Usar como aplicativo</h2></div><p class="muted">Ícone na tela inicial, tela cheia e uso sem internet.</p><div class="actions" style="justify-content:start;margin-top:14px"><button data-act="install">${ic('device')}Ver passo a passo</button></div></section>`);
 const point = (icon, title, info) => `<li><span class="ico">${ic(icon)}</span><span class="grow"><b>${title}</b><span class="muted">${info}</span></span></li>`;
 const points = (...p) => `<ul class="points">${p.join('')}</ul>`;
 function tourSteps(first) {
@@ -213,12 +279,11 @@ function tourSteps(first) {
       show(); form.amount.addEventListener('input', show);
     },
     next: async (f) => { await saveSalary(f, salaryOf()); await load(); } };
-  const install = { title: 'Antes, instale no seu iPhone ou iPad', body: () => `<p>O Safari pode apagar os dados de sites que ficam dias sem uso. Instalado, o sistema fica mais protegido.</p><ol class="steps">
-      <li><span class="mark" aria-hidden="true">1</span><span>No Safari, toque em <b>Compartilhar</b>.</span></li><li><span class="mark" aria-hidden="true">2</span><span>Escolha <b>Adicionar à Tela de Início</b>.</span></li><li><span class="mark" aria-hidden="true">3</span><span>Abra pelo ícone novo e comece por lá.</span></li></ol>
-      <p class="muted">O que você lançar aqui no Safari não aparece no aplicativo instalado.</p>` };
+  const install = { title: isIOS ? 'Antes, coloque na tela inicial' : 'Coloque na tela inicial', body: () => `<p>Abre como aplicativo e funciona sem internet.</p>${installSteps(true)}` };
   const how = [
     { title: 'Lance seus gastos', body: () => `<p>Toque em <b>Novo</b> sempre que gastar. Em compras divididas, escolha <b>Parcelado</b>: cada parcela entra no mês certo.</p><div class="demo"><span class="row"><b>Tênis</b><b>5 × ${money(8000)}</b></span><span class="pips" aria-hidden="true"><i class="ok"></i><i class="now"></i><i></i><i></i><i></i></span><span class="muted">Parcela 2 de 5, termina em abril</span></div>` },
     { title: 'No cartão, vale o mês da fatura', body: () => `<p>A compra conta no mês em que você paga a fatura, não no dia da compra.</p><div class="demo"><ol class="flow"><li><span class="muted">Você compra</span><b>20 de janeiro</b></li><li><span class="muted">Fatura fecha</span><b>25 de janeiro</b></li><li class="on"><span class="muted">Conta em</span><b>fevereiro</b></li></ol></div><p>Ao pagar, toque em <b>Pagar fatura</b>.</p>` },
+    ...(installed() ? [] : [{ title: 'Use como aplicativo', body: () => installSteps() }]),
     { title: 'Guarde uma cópia', body: () => points(
       point('shield', 'Limpar o navegador apaga tudo', 'Em Planejamento, toque em Baixar cópia de vez em quando. Ela também leva seus dados para outro aparelho.'),
       point('chart', 'Onde ver o resto', 'No celular, Análise abre pelo Resumo, Parcelas por Contas e Dicas por Planejar.')) },
@@ -229,8 +294,8 @@ function tourSteps(first) {
   const welcome = { title: 'Saiba quanto sobra no fim do mês', body: () => `<p>Em dois passos você já tem uma base:</p>${points(
       point('pie', 'Escolha como dividir seu dinheiro', 'Entre o essencial, o pessoal e o que vai guardar.'),
       point('income', 'Informe seu salário', 'O sistema calcula quanto vai para cada parte.'),
-      point('shield', 'Só você vê seus dados', 'Não temos acesso a nenhuma informação sua.'))}` };
-  return first ? [welcome, privacy, ...(needsInstall() ? [install] : []), rule, salary, ready] : [privacy, rule, ...(salaryOf() ? [] : [salary]), ...how];
+      point('shield', 'Só você vê seus dados', 'Não temos acesso a nenhuma informação sua.'))}<div><button type="button" class="link" style="margin-left:-10px" data-act="restore">Já tenho uma cópia dos meus dados</button></div>` };
+  return first ? [welcome, privacy, ...((isIOS || isAndroid) && !installed() ? [install] : []), rule, salary, ready] : [privacy, rule, ...(salaryOf() ? [] : [salary]), ...how];
 }
 function tour() {
   const d = $('#dialog'), first = !S.recurring.length && !S.accounts.length && !S.tx.length, steps = tourSteps(first);
@@ -283,6 +348,7 @@ const setupSteps = () => [
   [S.cards.length, 'card', 'Cadastre seus cartões de crédito', 'Cada compra vai para a fatura certa.', 'Novo cartão'],
   [S.recurring.some((r) => r.kind === 'gasto'), 'recurring', 'Cadastre as contas que se repetem', 'Aluguel, internet, assinaturas.', 'Novo fixo'],
   [S.goals.some((g) => g.reserve_months), 'reserve', 'Planeje sua reserva de emergência', 'Dinheiro separado para imprevistos.', 'Planejar'],
+  ...(isIOS || isAndroid ? [[installed(), 'install', 'Coloque na tela inicial', 'Abre como aplicativo e funciona sem internet.', 'Ver como']] : []),
 ];
 const nextStep = () => setupSteps().find((s) => !s[0] && !skipped().includes(s[1]));
 // Mostra só o próximo passo, um de cada vez.
@@ -290,7 +356,7 @@ function firstSteps() {
   const step = localStorage.getItem('gastos-guia') === 'oculto' ? null : nextStep();
   if (!step) return '';
   const all = setupSteps(), i = all.findIndex((s) => s[1] === step[1]);
-  return `<section class="panel next"><div class="grow"><span class="muted small">Passo ${i + 1} de ${all.length}</span><h2>${step[2]}</h2><p class="muted">${step[3]}</p>${needsInstall() ? '<p class="muted small" style="margin-top:12px">No iPhone ou iPad, antes de começar, toque em Compartilhar e em Adicionar à Tela de Início, e use sempre por lá: o Safari pode apagar os dados de sites que ficam dias sem uso.</p>' : ''}</div>
+  return `<section class="panel next"><div class="grow"><span class="muted small">Passo ${i + 1} de ${all.length}</span><h2>${step[2]}</h2><p class="muted">${step[3]}</p>${needsInstall() && step[1] !== 'install' ? '<button class="link" style="margin-left:-10px" data-act="install">No iPhone, coloque na tela inicial antes</button>' : ''}</div>
     <div class="actions"><button class="link" data-act="skipStep">Pular</button><button class="primary" data-act="${step[1]}">${step[4]}</button></div></section>`;
 }
 
@@ -493,7 +559,7 @@ const views = {
     </section>
     <div class="cols"><section class="panel"><div class="head"><div><h2>Limites por categoria</h2><p class="muted small">${total ? `Seus limites somam ${money(total)} por mês.` : 'Clique em uma categoria para definir quanto quer gastar por mês.'} Valores de ${mName(month)}.</p></div><button data-act="category">${ic('plus')}Nova categoria</button></div>${cats('gasto')}</section>
       <div class="stack"><section class="panel"><div class="head"><h2>Categorias de entrada</h2></div>${cats('entrada')}</section>
-      <section class="panel"><div class="head"><h2>Seus dados</h2></div><p class="muted">Não temos acesso a nenhuma informação sua. Tudo fica salvo só neste navegador e não aparece em outro aparelho. Quem usa este mesmo navegador consegue ver. Se você limpar os dados do navegador, tudo se perde, então baixe uma cópia de tempos em tempos.</p><p class="muted" style="margin-top:8px">No celular, use Adicionar à tela de início no menu do navegador. O sistema abre como aplicativo, funciona sem internet e fica mais protegido. No iPhone, faça isso antes de começar: o aplicativo guarda dados separados dos do Safari.</p><div class="actions" style="justify-content:start;margin-top:14px"><button data-act="csv">Planilha de ${month.slice(0, 4)}</button><button data-act="backup">Baixar cópia</button><button data-act="restore">Restaurar cópia</button></div><input type="file" id="file" accept=".json" hidden></section></div></div>`;
+      <section class="panel"><div class="head"><h2>Seus dados</h2></div><p class="muted">Não temos acesso a nenhuma informação sua. Tudo fica salvo só neste navegador e não aparece em outro aparelho. Quem usa este mesmo navegador consegue ver. Se você limpar os dados do navegador, tudo se perde, então baixe uma cópia de tempos em tempos.</p><div class="actions" style="justify-content:start;margin-top:14px"><button data-act="csv">Planilha de ${month.slice(0, 4)}</button><button data-act="backup">Baixar cópia</button><button data-act="restore">Restaurar cópia</button></div><details><summary>Usar em dois lugares</summary><ol class="steps"><li><span class="mark" aria-hidden="true">1</span><span>Onde estão os dados mais novos, toque em <b>Baixar cópia</b>.</span></li><li><span class="mark" aria-hidden="true">2</span><span>Se for outro aparelho, envie o arquivo para ele.</span></li><li><span class="mark" aria-hidden="true">3</span><span>No outro lugar, em Planejamento, toque em <b>Restaurar cópia</b>.</span></li></ol><p class="muted small">Vale nos dois sentidos, entre o computador e o site. A cópia troca tudo, então use um lugar de cada vez.</p></details></section>${installPanel()}</div></div>`;
   },
 };
 
@@ -506,6 +572,8 @@ function meter(id, v, max, total) {
   return `<button class="meter" data-cat="${id ?? 'none'}" title="Ver os lançamentos"><span class="row"><span class="cat">${ic(CAT_ICONS[catName(id)] || 'tag')}${esc(catName(id))}</span><span class="num"><span class="muted small">${share(v, total)}</span>&ensp;${money(v)}</span></span><span class="bullet ${cls}">${b ? `<u style="width:${b / max * 100}%"></u>` : ''}<i style="width:${v / max * 100}%"></i>${p > 1 ? `<s style="left:${b / max * 100}%"></s>` : ''}</span><span class="muted small">${info}</span></button>`;
 }
 
+// Essenciais, Pessoais ou Guardar: vem do tipo da categoria.
+const groupTag = (t) => { if (t.kind !== 'gasto') return ''; const g = groupOf(S.categories.find((c) => c.id === t.category_id)); return `<span class="tag ${g}">${GROUPS[g][1]}</span>`; };
 function drawTx() {
   $('#fkind').value = filter.kind; $('#fcat').value = filter.cat;
   const plain = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -515,7 +583,7 @@ function drawTx() {
   for (const t of rows) byDay.set(t.date, [...(byDay.get(t.date) || []), t]);
   const dayName = (d) => { const s = new Date(`${d}T12:00`).toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' }); return d === S.today ? `Hoje, ${s}` : s[0].toUpperCase() + s.slice(1); };
   const inc = sum(rows.filter((t) => t.kind === 'entrada')), out = sum(rows.filter((t) => t.kind === 'gasto'));
-  $('#txs').innerHTML = rows.length ? `<p class="muted small" style="margin-top:14px">${rows.length} ${rows.length === 1 ? 'lançamento' : 'lançamentos'}. Entradas: ${money(inc)}. Gastos: ${money(out)}.</p>${[...byDay].map(([d, ts]) => `<h3 class="day" style="margin:0">${dayName(d)}</h3>${list(ts.map((t) => row({ icon: catIcon(t), title: esc(t.description), meta: [esc(catName(t.category_id)), esc(sourceName(t) || t.method), nth(t)].filter(Boolean).join(', '), value: signedMoney(t), cls: t.kind === 'entrada' ? 'plus' : '', attrs: `data-edit-tx="${t.id}"`, act: t.card_id ? `<span class="act muted">${t.paid ? 'Fatura paga' : `Fatura de ${mName(t.month)}`}</span>` : paidButton(t) })))}`).join('')}`
+  $('#txs').innerHTML = rows.length ? `<p class="muted small" style="margin-top:14px">${rows.length} ${rows.length === 1 ? 'lançamento' : 'lançamentos'}. Entradas: ${money(inc)}. Gastos: ${money(out)}.</p>${[...byDay].map(([d, ts]) => `<h3 class="day" style="margin:0">${dayName(d)}</h3>${list(ts.map((t) => row({ icon: catIcon(t), title: esc(t.description), meta: groupTag(t) + [esc(catName(t.category_id)), esc(sourceName(t) || t.method), nth(t)].filter(Boolean).join(', '), value: signedMoney(t), cls: t.kind === 'entrada' ? 'plus' : '', attrs: `data-edit-tx="${t.id}"`, act: t.card_id ? `<span class="act muted">${t.paid ? 'Fatura paga' : `Fatura de ${mName(t.month)}`}</span>` : paidButton(t) })))}`).join('')}`
     : `<div class="empty">${S.tx.length ? 'Nenhum lançamento com esses filtros.<br><button data-act="clear">Limpar filtros</button>' : `Nenhum lançamento em ${mName(month)}.<br><button data-act="tx">${ic('plus')}Novo lançamento</button>`}</div>`;
 }
 
@@ -1088,7 +1156,7 @@ function moveForm(g) {
 
 const ACTS = {
   plan: () => { txForm(null, Number(planFilter.match(/^c(\d+)/)?.[1]) || S.cards[0]?.id); $('#dialog form').plan[1].click(); },
-  tour, tx: () => txForm(), reserve: () => reserveForm(),
+  tour, install: installForm, installNow: () => guard(installNow()), tx: () => txForm(), reserve: () => reserveForm(),
   csv: () => { const y = month.slice(0, 4); guard(api('GET', `export.csv?year=${y}`).then((t) => download(`gastos-${y}.csv`, 'text/csv;charset=utf-8', t))); },
   snooze: () => { localStorage.setItem('gastos-adiar', String(Date.now() + 7 * 864e5)); render(); },
   clear: () => { Object.assign(filter, { q: '', cat: '', kind: '' }); render(); },
@@ -1097,7 +1165,11 @@ const ACTS = {
   account: () => accountForm(), card: () => cardForm(), transfer: transferForm,
   recurring: () => recurringForm(), category: () => categoryForm(), goal: () => goalForm(),
   backup: () => guard(saveBackup()),
-  restore: () => $('#file').click(),
+  restore: () => {
+    let f = $('#file');
+    if (!f) { f = document.createElement('input'); f.type = 'file'; f.id = 'file'; f.accept = '.json,application/json'; f.hidden = true; document.body.append(f); }
+    f.click();
+  },
 };
 function goMonth(m) { if (m < '2000-01' || m > '2099-12') return; month = m; writeUrl(); guard(load()); }
 function goTab(t) { tab = t; writeUrl(); render(); scrollTo(0, 0); $('#title').focus({ preventScroll: true }); }
@@ -1145,14 +1217,8 @@ document.addEventListener('change', (e) => {
   if (t.id === 'pfilter') { planFilter = t.value; render(); $('#pfilter')?.focus(); }
   if (t.id === 'fkind') { filter.kind = t.value; drawTx(); }
   if (t.id === 'fcat') { filter.cat = t.value; drawTx(); }
-  if (t.id === 'file' && t.files[0]) {
-    const file = t.files[0]; t.value = '';
-    openForm({
-      title: 'Restaurar cópia', submit: 'Substituir meus dados', done: 'Cópia restaurada.', undo: { label: 'Desfazer', run: () => api('POST', 'restore/undo').then(load) },
-      body: `<p class="wide">Tudo o que está no sistema será trocado pelo conteúdo de ${esc(file.name)}. Se quiser guardar o que está aqui hoje, baixe uma cópia antes.</p>`,
-      save: async () => { let b; try { b = JSON.parse(await file.text()); } catch { throw new Error('Este arquivo não é um backup deste sistema.'); } await api('POST', 'restore', b); },
-    });
-  }
+  if (t.id === 'file' && t.files[0]) { const file = t.files[0]; t.value = ''; guard(restoreForm(file)); }
+  if (t.name === 'os') t.closest('.install').querySelectorAll('[data-os]').forEach((x) => { x.hidden = x.dataset.os !== t.value; });
 });
 document.addEventListener('input', (e) => { if (e.target.id === 'q') { filter.q = e.target.value; drawTx(); } });
 
