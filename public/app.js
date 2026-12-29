@@ -11,10 +11,11 @@ const dShort = (d) => `${d.slice(8)}/${d.slice(5, 7)}`;
 const METHODS = ['Pix', 'Crédito', 'Débito', 'Dinheiro', 'Boleto', 'Transferência'];
 const TABS = {
   resumo: ['Resumo', 'Resumo', 'chart'], lancamentos: ['Lançamentos', 'Lançamentos', 'list'], contas: ['Contas e cartões', 'Contas', 'wallet'], fixos: ['Fixos', 'Fixos', 'repeat'], planejar: ['Planejamento', 'Planejar', 'target'],
-  analise: ['Análise', 'Análise', 'pie'], parcelas: ['Parcelas', 'Parcelas', 'layers'], dicas: ['Dicas', 'Dicas', 'bulb'],
+  analise: ['Análise', 'Análise', 'pie'], economizar: ['Onde economizar', 'Economizar', 'piggy'], parcelas: ['Parcelas', 'Parcelas', 'layers'], dicas: ['Dicas', 'Dicas', 'bulb'],
 };
 // Ícones de traço único, 24×24, sempre decorativos: o texto ao lado dá o significado.
 const ICONS = {
+  piggy: 'M4 12a6 6 0 0 1 6-6h4l3-2v4a6 6 0 0 1 2 3h2v4h-2a6 6 0 0 1-2 2v3h-3v-2h-4v2H7v-3a6 6 0 0 1-3-5zM10 9.500h3M16 11h.01',
   lock: 'M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4M12 15v2',
   bulb: 'M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.500c.7.700 1 1.500 1 2.500h6c0-1 .300-1.800 1-2.500A6 6 0 0 0 12 3z', alert: 'M12 4L2.500 20h19zM12 10v4M12 17h.01', out: 'M14 4h6v6M20 4l-9 9M18 14v6H4V6h6',
   help: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M9.500 9.500a2.500 2.500 0 1 1 3.500 2.300c-.7.300-1 .8-1 1.700M12 17h.01',
@@ -298,6 +299,7 @@ const installPanel = () => (installed() ? '' : `<section class="panel"><div clas
 const newsPanel = () => `<section class="panel"><div class="head" style="margin:0"><div><h2>Novidades</h2><p class="muted small">Última versão: ${NEWS[0].date}</p></div><button data-act="news">Ver novidades</button></div></section>`;
 // Um item pode ter um botão que leva à tela: o quarto campo é o nome dele em NEWS_GO.
 const NEWS_GO = {
+  economizar: () => ({ label: 'Ver sugestões', info: '', run: () => goTab('economizar') }),
   divisao: () => {
     const k = localStorage.getItem('gastos-divisao');
     return { label: 'Personalizar divisão', info: SPLITS[k] ? `Você escolheu a divisão ${k}. Agora pode trocar pelas suas próprias porcentagens ou usar sem limites.` : '', run: () => { ruleForm(); $('#dialog [value=outra]').click(); } };
@@ -371,7 +373,7 @@ function tourSteps(first) {
     { title: 'No cartão, vale o mês da fatura', body: () => `<p>A compra conta no mês em que você paga a fatura, não no dia da compra.</p><div class="demo"><ol class="flow"><li><span class="muted">Você compra</span><b>20 de janeiro</b></li><li><span class="muted">Fatura fecha</span><b>25 de janeiro</b></li><li class="on"><span class="muted">Conta em</span><b>fevereiro</b></li></ol></div><p>Ao pagar, toque em <b>Pagar fatura</b>.</p>` },
     { title: 'Guarde uma cópia', body: () => points(
       point('shield', 'Limpar o navegador apaga tudo', 'Em Planejamento, toque em Baixar cópia de vez em quando. Ela também leva seus dados para outro aparelho.'),
-      point('chart', 'Onde ver o resto', 'No celular, Análise abre pelo Resumo, Parcelas por Contas e Dicas por Planejar.')) },
+      point('chart', 'Onde ver o resto', 'No celular, Análise abre pelo Resumo, Parcelas por Contas, e Onde economizar e Dicas por Planejar.')) },
   ];
   const ready = { title: () => (income() ? 'Pronto, você já tem uma base' : 'Tudo pronto'), body: () => `${!splitParts() ? '<p>Você escolheu acompanhar sem limites. Dá para mudar em Planejamento.</p>' : income() ? `<p>Pela divisão ${splitName()}, por mês:</p><div class="demo">${values(income())}</div>` : '<p>Quando cadastrar seu salário, você verá aqui quanto vai para cada parte.</p>'}${points(
       point('plus', 'Lance seus gastos', splitParts() ? 'Toque no botão +. O sistema avisa se passar do limite.' : 'Toque no botão +. Você vê na hora quanto ainda sobra.'),
@@ -541,9 +543,11 @@ const views = {
       <section class="panel"><div class="head"><h2>Maiores gastos do mês</h2></div><ul class="bars" style="--c:var(--in)">${big.map((t) => bar(t.description, t.amount, big[0].amount, `data-edit-tx="${t.id}"`)).join('')}</ul></section></div>`;
   },
 
+  economizar: () => savings(),
+
   dicas() {
     return `${tipsPanel()}
-    <section class="panel next"><div class="grow"><h2>Onde economizar</h2><p class="muted">Sugestões com os seus números, para chegar ao seu objetivo.</p></div><button data-act="savings">Ver sugestões</button></section>
+    <section class="panel next"><div class="grow"><h2>Onde economizar</h2><p class="muted">Sugestões com os seus números, para chegar ao seu objetivo.</p></div><button data-tab="economizar">Ver sugestões</button></section>
     <div class="links">${LINKS.map(([title, items]) => `<section class="panel"><h2>${title}</h2><ul>${items.map(([t, from, info, url]) => `<li><a href="${url}" target="_blank" rel="noopener noreferrer"><b>${t}${ic('out')}</b><span class="small">${from}</span><span class="muted">${info}</span></a></li>`).join('')}</ul></section>`).join('')}</div>
     <p class="muted small">Os links abrem em outra aba e levam a sites de terceiros. Este sistema não tem ligação com eles. As dicas são regras gerais de educação financeira, não uma recomendação para o seu caso.</p>`;
   },
@@ -635,6 +639,7 @@ const views = {
       return row({ icon: kind === 'entrada' ? 'income' : CAT_ICONS[c.name] || 'tag', title: esc(c.name), late: over, meta: kind === 'entrada' ? '' : `${GROUPS[groupOf(c)][0]}. ` + (!c.budget ? 'Sem limite' : over ? `Passou ${money(v - c.budget)} do limite de ${money(c.budget)}` : `Limite de ${money(c.budget)}, restam ${money(c.budget - v)}`), value: money(v), attrs: `data-edit-category="${c.id}"` });
     }));
     return `${divisionPanel()}
+    <section class="panel narrow-only"><div class="head" style="margin:0"><div><h2>Onde economizar</h2><p class="muted small">Sugestões com os seus números, para chegar ao seu objetivo.</p></div><button data-tab="economizar">Ver sugestões</button></div></section>
     <section class="panel narrow-only"><div class="head" style="margin:0"><div><h2>Dicas para se organizar</h2><p class="muted small">Por onde começar, com cursos e guias gratuitos.</p></div><button data-tab="dicas">Ver dicas</button></div></section>
     <section class="panel"><div class="head"><h2>Reserva de emergência</h2>${g ? `<div class="actions"><button data-edit-goal="${g.id}">Editar plano</button><button data-move="${g.id}">Guardar ou retirar</button></div>` : ''}</div>
       ${g ? `<div class="hero"><div class="stat"><span class="muted">Você está coberto por</span><b style="font-size:32px">${covers(g)}</b></div><div class="side"><span class="muted">Guardado</span><b>${money(g.saved)}</b><span class="muted small">de ${money(g.target)}</span></div></div>${progress(g)}<p class="muted small">${goalInfo(g)}. Plano: ${g.reserve_months} ${g.reserve_months === 1 ? 'mês' : 'meses'} de ${money(g.monthly_cost)}.</p>`
@@ -643,7 +648,6 @@ const views = {
     <section class="panel"><div class="head"><div><h2>Metas</h2></div><button data-act="goal">${ic('plus')}Nova meta</button></div>
       ${goals.length ? `<ul class="steps">${goals.map((x) => `<li><div class="grow"><div class="head" style="margin:0"><button class="link" style="margin-left:-10px" data-edit-goal="${x.id}" aria-label="Editar ${esc(x.name)}">${esc(x.name)}</button><span>${money(x.saved)} de ${money(x.target)}</span></div>${progress(x)}<div class="head" style="margin:4px 0 0"><span class="muted small">${goalInfo(x)}</span><button data-move="${x.id}">Guardar ou retirar</button></div></div></li>`).join('')}</ul>` : '<p class="empty">Uma viagem, um curso, a troca do celular. Defina o valor e o prazo, e veja quanto guardar por mês.</p>'}
     </section>
-    ${savings()}
     <div class="cols"><section class="panel"><div class="head"><div><h2>Limites por categoria</h2><p class="muted small">${total ? `Seus limites somam ${money(total)} por mês.` : 'Clique em uma categoria para definir quanto quer gastar por mês.'} Valores de ${mName(month)}.</p></div><button data-act="category">${ic('plus')}Nova categoria</button></div>${cats('gasto')}</section>
       <div class="stack"><section class="panel"><div class="head"><h2>Categorias de entrada</h2></div>${cats('entrada')}</section>
       <section class="panel narrow-only"><div class="head"><h2>Aparência</h2></div>${themePick('tema-painel')}<p class="muted small" style="margin-top:10px">No automático, acompanha o seu aparelho.</p></section>
@@ -837,11 +841,11 @@ function cuts() {
 }
 const inMonths = (n) => (n > 600 ? 'mais de 50 anos' : n === 1 ? '1 mês' : `${n} meses`);
 function savings() {
-  const wrap = (info, body, act = '') => `<section class="panel" id="savings"><div class="head"><div><h2>Onde economizar</h2><p class="muted small">${info}</p></div>${act}</div>${body}</section>`;
+  const wrap = (title, info, body, act = '') => `<section class="panel"><div class="head"><div><h2>${title}</h2>${info ? `<p class="muted small">${info}</p>` : ''}</div>${act}</div>${body}</section>`;
   const g = objective(), { income, rows, left } = division(), saved = rows[2].value;
-  if (!g) return wrap('Sugestões com os seus números, para chegar ao seu objetivo.', S.goals.length ? '<p class="empty">Suas metas estão completas. Crie outra para receber novas sugestões.</p>' : `<div class="empty">Crie uma meta ou planeje sua reserva para ver quanto falta por mês e de onde pode sair.<br><button data-act="goal">${ic('plus')}Nova meta</button></div>`);
+  if (!g) return wrap('Escolha um objetivo', '', S.goals.length ? '<p class="empty">Suas metas estão completas. Crie outra para receber novas sugestões.</p>' : `<div class="empty">Crie uma meta ou planeje sua reserva para ver quanto falta por mês e de onde pode sair.<br><button data-act="goal">${ic('plus')}Nova meta</button></div>`);
   const { rest, n, need } = goalPace(g), name = esc(g.name), edit = `<button data-edit-goal="${g.id}">${g.reserve_months ? 'Editar plano' : 'Editar meta'}</button>`;
-  if (!income) return wrap(`Para ${name}.`, `<div class="empty">Nenhuma entrada em ${mName(month)}. Cadastre seu salário para calcular quanto dá para guardar.<br><button data-act="salary">Cadastrar salário</button></div>`);
+  if (!income) return wrap(name, `${money(g.saved)} de ${money(g.target)}`, `<div class="empty">Nenhuma entrada em ${mName(month)}. Cadastre seu salário para calcular quanto dá para guardar.<br><button data-act="salary">Cadastrar salário</button></div>`, edit);
   const tips = cuts(), gain = tips.reduce((a, t) => a + t.gain, 0), extra = Math.max(0, left), gap = need === null ? 0 : Math.max(0, need - saved);
   const facts = need === null
     ? [['Falta juntar', money(rest)], ['Você guarda por mês', money(saved)], ['Completa em', saved ? inMonths(Math.ceil(rest / saved)) : 'Sem previsão']]
@@ -849,14 +853,13 @@ function savings() {
   const all = saved + extra + gain;
   let end;
   if (n !== null && n <= 0) end = `O prazo era ${mYear(g.deadline)}. Escolha um novo para calcular quanto guardar por mês.`;
-  else if (need === null) end = gain ? `Com ${tips.filter((t) => t.gain).length === 1 ? 'essa redução' : 'essas reduções'}, você guardaria ${money(saved + gain)} por mês${Math.ceil(rest / (saved + gain)) < Math.ceil(rest / saved) ? ` e chegaria ao objetivo em ${inMonths(Math.ceil(rest / (saved + gain)))}` : `, ou ${money(gain * 12)} a mais em um ano`}.` : '';
+  else if (need === null) end = gain ? `Com ${tips.filter((t) => t.gain).length === 1 ? 'a redução abaixo' : 'as reduções abaixo'}, você guardaria ${money(saved + gain)} por mês${Math.ceil(rest / (saved + gain)) < Math.ceil(rest / saved) ? ` e chegaria ao objetivo em ${inMonths(Math.ceil(rest / (saved + gain)))}` : `, ou ${money(gain * 12)} a mais em um ano`}.` : '';
   else if (!gap) end = 'Você já guarda o que precisa. O que economizar a mais adianta o prazo.';
   else if (extra >= gap) end = `A sobra de ${mName(month)}, de ${money(extra)}, já cobre o que falta. Separe esse valor assim que receber.`;
-  else if (all >= need) end = `${extra ? `Juntando a sobra de ${money(extra)} e as reduções` : 'Com as reduções'}, você cobre o que falta.`;
-  else end = `${extra || gain ? `${[extra ? `a sobra de ${money(extra)}` : '', gain ? `as reduções de ${money(gain)}` : ''].filter(Boolean).join(' e ').replace(/^a/, 'A')} ${extra && gain ? 'cobrem' : extra ? 'cobre' : 'cobrem'} ${money(extra + gain)}, e ainda faltam ${money(gap - extra - gain)} por mês. ` : ''}${all ? `Guardando ${money(all)} por mês, você chega ao objetivo em ${inMonths(Math.ceil(rest / all))}. Vale aumentar o prazo em vez de apertar o essencial.` : 'Vale aumentar o prazo em vez de apertar o essencial.'}`;
-  return wrap(`Para ${name}, com os números de ${mName(month)}.`, `<dl class="parts" style="margin-bottom:20px">${facts.map(([k, v]) => `<div><dt class="plain">${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
-    ${tips.length ? points(...tips.map((t) => point(t.icon, t.title, t.info))) : '<p class="muted">Nenhum gasto pessoal para reduzir neste mês.</p>'}
-    ${end ? `<p style="margin-top:16px;font-weight:500">${end}</p>` : ''}<p class="muted small" style="margin-top:8px">Nenhuma sugestão corta o que é essencial. São contas com os seus números, não uma recomendação de investimento.</p>`, edit);
+  else if (all >= need) end = `${extra ? `Juntando a sobra de ${money(extra)} e as reduções abaixo` : 'Com as reduções abaixo'}, você cobre o que falta.`;
+  else end = `${extra || gain ? `${[extra ? `a sobra de ${money(extra)}` : '', gain ? `as reduções abaixo, de ${money(gain)},` : ''].filter(Boolean).join(' e ').replace(/^a/, 'A')} ${extra && gain ? 'cobrem' : extra ? 'cobre' : 'cobrem'} ${money(extra + gain)}, e ainda faltam ${money(gap - extra - gain)} por mês. ` : ''}${all ? `Guardando ${money(all)} por mês, você chega ao objetivo em ${inMonths(Math.ceil(rest / all))}. Vale aumentar o prazo em vez de apertar o essencial.` : 'Vale aumentar o prazo em vez de apertar o essencial.'}`;
+  return wrap(name, `${money(g.saved)} de ${money(g.target)}`, `${progress(g)}<dl class="parts">${facts.map(([k, v]) => `<div><dt class="plain">${k}</dt><dd>${v}</dd></div>`).join('')}</dl>${end ? `<p style="margin-top:16px;font-weight:500">${end}</p>` : ''}`, edit)
+    + wrap('De onde pode sair', `Com os seus gastos de ${mName(month)}.`, `${tips.length ? points(...tips.map((t) => point(t.icon, t.title, t.info))) : '<p class="muted">Nenhum gasto pessoal para reduzir neste mês.</p>'}<p class="muted small" style="margin-top:16px">Nenhuma sugestão corta o que é essencial. São contas com os seus números, não uma recomendação de investimento.</p>`);
 }
 
 // ---------- dicas ----------
@@ -1502,7 +1505,6 @@ const ACTS = {
   snooze: () => { localStorage.setItem('gastos-adiar', String(Date.now() + 7 * 864e5)); render(); },
   clear: () => { Object.assign(filter, { q: '', cat: '', kind: '' }); render(); },
   skipStep: () => { localStorage.setItem('gastos-pulei', JSON.stringify([...skipped(), nextStep()[1]])); render(); },
-  savings: () => { goTab('planejar'); $('#savings').scrollIntoView({ block: 'start' }); },
   closing: (d) => guard(closingForm(d.closed)), skipClosing: (d) => { localStorage.setItem('gastos-fechou', d.closed); render(); },
   keepLeft: (d) => { $('#dialog').close(); moveForm(S.goals.find((g) => g.id === Number(d.goal)), Number(d.cents)); },
   rule: () => ruleForm(), salary: () => salaryForm(),

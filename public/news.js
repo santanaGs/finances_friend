@@ -5,7 +5,7 @@
 const NEWS = [
   { v: 7, date: '29 de dezembro de 2026', items: [
     ['pie', 'O que a compra muda', 'Ao lançar um gasto, veja antes de salvar como ficam a sobra dos próximos meses e os seus limites.'],
-    ['target', 'Onde economizar', 'Em Planejamento, veja quanto falta para o seu objetivo e de onde pode sair o dinheiro.'],
+    ['target', 'Onde economizar', 'Uma tela nova mostra quanto falta para o seu objetivo e de onde pode sair o dinheiro.', 'economizar'],
     ['check', 'Fechamento do mês', 'No começo de cada mês, um resumo do anterior: quanto sobrou, o que passou do limite e o que mudou.'],
     ['bolt', 'Lance mais rápido', 'Digite as primeiras letras da descrição e toque na sugestão para preencher o resto.'],
   ] },

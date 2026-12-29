@@ -263,8 +263,8 @@ form.tour { display: block; } form.tour > header { margin: -8px 0 16px; gap: 24p
   .brand { display: none; } .narrow-only { display: block; }
   nav { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; }
   nav a { flex-direction: column; justify-content: center; gap: 2px; min-height: 56px; padding: 4px 0; font-size: 12px; }
-  /* No celular a barra comporta 5 itens; Parcelas abre por Contas, e Análise, pelo Resumo. */
-  nav [data-tab=parcelas], nav [data-tab=analise], nav [data-tab=dicas] { display: none; }
+  /* No celular a barra comporta 5 itens; Parcelas abre por Contas, e Análise, pelo Resumo; Onde economizar e Dicas, por Planejar. */
+  nav [data-tab=parcelas], nav [data-tab=analise], nav [data-tab=economizar], nav [data-tab=dicas] { display: none; }
   nav .l { display: none; } nav .s { display: inline; }
   .page { padding: 16px 16px 28px; }
   button, .link { min-height: 44px; }
