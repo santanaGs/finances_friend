@@ -1,6 +1,6 @@
 // Permite abrir sem internet: busca a versão nova na rede e, se não conseguir, usa a guardada.
-const CACHE = 'gastos-v3';
-const FILES = ['/', '/theme.js', '/app.js', '/db.js', '/news.js', '/style.css', '/manifest.webmanifest', '/icon-192.png'];
+const CACHE = 'gastos-v4';
+const FILES = ['/', '/theme.js', '/app.js', '/db.js', '/news.js', '/cofre.js', '/style.css', '/manifest.webmanifest', '/icon-192.png'];
 self.addEventListener('install', (e) => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES))); });
 self.addEventListener('activate', (e) => e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', (e) => {

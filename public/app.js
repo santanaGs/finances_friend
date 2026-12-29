@@ -100,14 +100,31 @@ function download(name, type, content) {
 }
 // Cópia para guardar ou levar os dados para outro lugar. A data dentro dela evita trocar dados novos por antigos.
 const hour = (at) => new Date(at).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).replace(', ', ' às ');
-async function saveBackup() {
+const senha = (name, label, attrs) => field(label, input(name, '', `type="password" data-senha autocapitalize="off" autocorrect="off" spellcheck="false" ${attrs}`), 'wide');
+const showSenha = '<label class="check wide"><input type="checkbox" data-mostrar>Mostrar senha</label>';
+// "then" roda depois de baixar: volta para a restauração que estava em andamento.
+function backupForm(then) {
+  if ($('#dialog').open) $('#dialog').close();
+  openForm({
+    title: 'Baixar cópia', submit: 'Baixar com senha', done: 'Cópia baixada. Guarde bem a senha.', next: then,
+    body: `<p class="wide muted">Com senha, só abre o arquivo quem souber. Uma frase curta funciona bem.</p>${senha('senha', 'Crie uma senha', `autocomplete="new-password" ${req('Crie uma senha com pelo menos 8 caracteres.')}`)}${senha('senha2', 'Repita a senha', `autocomplete="new-password" ${req('Repita a senha.')}`)}${showSenha}<p class="alert wide">${ic('alert')}<span><b>Não dá para recuperar a senha.</b> Se você esquecer, esta cópia não abre mais.</span></p>`,
+    buttons: [{ label: 'Baixar sem senha', skip: true, run: () => saveBackup(), done: 'Cópia sem senha baixada.', next: then }],
+    save: (f) => {
+      if (f.senha.length < 8) throw new Error('Use pelo menos 8 caracteres na senha.');
+      if (f.senha !== f.senha2) throw new Error('As duas senhas estão diferentes.');
+      return saveBackup(f.senha);
+    },
+  });
+}
+async function saveBackup(password) {
   const at = Date.now(), d = new Date(at), two = (n) => String(n).padStart(2, '0');
-  const text = JSON.stringify({ ...await api('GET', 'backup.json'), saved_at: d.toISOString(), split: splitName() });
-  const name = `gastos-${isoMonth(d)}-${two(d.getDate())}-${two(d.getHours())}h${two(d.getMinutes())}.json`;
+  const plain = JSON.stringify({ ...await api('GET', 'backup.json'), saved_at: d.toISOString(), split: splitName() });
+  const text = password ? await Cofre.lock(plain, password) : plain;
+  const name = `gastos-${isoMonth(d)}-${two(d.getDate())}-${two(d.getHours())}h${two(d.getMinutes())}${password ? '-com-senha' : ''}.json`;
   // No aplicativo do iPhone, a folha de compartilhar é o caminho para salvar em Arquivos.
   const file = new File([text], name, { type: 'application/json' });
   if (isIOS && navigator.canShare?.({ files: [file] })) {
-    try { await navigator.share({ files: [file] }); } catch (e) { if (e.name === 'AbortError') return; download(name, 'application/json', text); }
+    try { await navigator.share({ files: [file] }); } catch (e) { if (e.name === 'AbortError') throw new Error('A cópia não foi salva.'); download(name, 'application/json', text); }
   } else download(name, 'application/json', text);
   localStorage.setItem('gastos-copia', String(at));
   localStorage.setItem('gastos-sync', String(at));
@@ -117,6 +134,18 @@ async function saveBackup() {
 async function restoreForm(file) {
   let b;
   try { b = JSON.parse(await file.text()); } catch { /* tratado abaixo */ }
+  if (b?.app === 'gastos' && b.cofre) {
+    let plain;
+    if ($('#dialog').open) $('#dialog').close();
+    openForm({
+      title: 'Esta cópia tem senha', submit: 'Abrir', body: `<p class="wide muted">Digite a senha criada ao baixar a cópia.</p>${senha('senha', 'Senha', `autocomplete="off" ${req('Digite a senha.')}`)}${showSenha}`,
+      save: async (f) => { plain = await Cofre.open(b, f.senha); }, next: () => guard(confirmRestore(plain)),
+    });
+    return;
+  }
+  await confirmRestore(b);
+}
+async function confirmRestore(b) {
   if (b?.app !== 'gastos' || !Array.isArray(b.tx)) throw new Error('Este arquivo não é um backup deste sistema.');
   const here = (await api('GET', 'backup.json')).tx.length, at = Date.parse(b.saved_at) || 0;
   const sync = Number(localStorage.getItem('gastos-sync')) || 0, changed = Number(localStorage.getItem('gastos-mudou')) || 0;
@@ -127,7 +156,7 @@ async function restoreForm(file) {
   openForm({
     title: 'Restaurar cópia', submit: 'Substituir', done: 'Cópia restaurada.', undo: { label: 'Desfazer', run: () => api('POST', 'restore/undo').then(load) },
     body: `<dl class="swap wide"><div><dt>No arquivo${at ? `, de ${hour(at)}` : ''}</dt><dd>${count(b.tx.length)}</dd></div><div><dt>Aqui, agora</dt><dd>${here ? count(here) : 'Vazio'}</dd></div></dl>${warn ? `<p class="alert wide">${ic('alert')}<span>${warn}</span></p>` : ''}<p class="wide muted">O arquivo troca tudo o que está aqui. Os dois não se juntam.</p>`,
-    buttons: lose ? [{ label: 'Baixar cópia daqui', run: saveBackup, keep: () => {}, done: 'Cópia baixada. Agora você pode substituir.' }] : [],
+    buttons: lose ? [{ label: 'Baixar cópia daqui', run: () => {}, next: () => backupForm(() => guard(confirmRestore(b))) }] : [],
     save: async () => {
       await api('POST', 'restore', b);
       localStorage.setItem('gastos-sync', String(at || Date.now())); localStorage.removeItem('gastos-mudou');
@@ -597,7 +626,7 @@ const views = {
     <div class="cols"><section class="panel"><div class="head"><div><h2>Limites por categoria</h2><p class="muted small">${total ? `Seus limites somam ${money(total)} por mês.` : 'Clique em uma categoria para definir quanto quer gastar por mês.'} Valores de ${mName(month)}.</p></div><button data-act="category">${ic('plus')}Nova categoria</button></div>${cats('gasto')}</section>
       <div class="stack"><section class="panel"><div class="head"><h2>Categorias de entrada</h2></div>${cats('entrada')}</section>
       <section class="panel narrow-only"><div class="head"><h2>Aparência</h2></div>${themePick('tema-painel')}<p class="muted small" style="margin-top:10px">No automático, acompanha o seu aparelho.</p></section>
-      <section class="panel"><div class="head"><h2>Seus dados</h2></div><p class="muted">Não temos acesso a nenhuma informação sua. Tudo fica salvo só neste navegador e não aparece em outro aparelho. Quem usa este mesmo navegador consegue ver. Se você limpar os dados do navegador, tudo se perde, então baixe uma cópia de tempos em tempos.</p><div class="actions" style="justify-content:start;margin-top:14px"><button data-act="csv">Planilha de ${month.slice(0, 4)}</button><button data-act="backup">Baixar cópia</button><button data-act="restore">Restaurar cópia</button></div><details><summary>Usar em dois lugares</summary><ol class="steps"><li><span class="mark" aria-hidden="true">1</span><span>Onde estão os dados mais novos, toque em <b>Baixar cópia</b>.</span></li><li><span class="mark" aria-hidden="true">2</span><span>Se for outro aparelho, envie o arquivo para ele.</span></li><li><span class="mark" aria-hidden="true">3</span><span>No outro lugar, em Planejamento, toque em <b>Restaurar cópia</b>.</span></li></ol><p class="muted small">Vale nos dois sentidos, entre o computador e o site. A cópia troca tudo, então use um lugar de cada vez.</p></details></section>${installPanel()}${newsPanel()}</div></div>`;
+      <section class="panel"><div class="head"><h2>Seus dados</h2></div><p class="muted">Não temos acesso a nenhuma informação sua. Tudo fica salvo só neste navegador e não aparece em outro aparelho. Quem usa este mesmo navegador consegue ver. Se você limpar os dados do navegador, tudo se perde, então baixe uma cópia de tempos em tempos.</p><div class="actions" style="justify-content:start;margin-top:14px"><button data-act="csv">Planilha de ${month.slice(0, 4)}</button><button data-act="backup">Baixar cópia</button><button data-act="restore">Restaurar cópia</button></div><details><summary>Usar em dois lugares</summary><ol class="steps"><li><span class="mark" aria-hidden="true">1</span><span>Onde estão os dados mais novos, toque em <b>Baixar cópia</b> e crie uma senha.</span></li><li><span class="mark" aria-hidden="true">2</span><span>Se for outro aparelho, envie o arquivo para ele.</span></li><li><span class="mark" aria-hidden="true">3</span><span>No outro lugar, em Planejamento, toque em <b>Restaurar cópia</b> e digite a senha.</span></li></ol><p class="muted small">Vale nos dois sentidos, entre o computador e o site. A cópia troca tudo, então use um lugar de cada vez.</p></details></section>${installPanel()}${newsPanel()}</div></div>`;
   },
 };
 
@@ -929,7 +958,7 @@ function showError(el) {
 }
 
 // buttons: [{ label, run, danger, keep, done }]. "danger" pede um segundo clique, exceto se der para desfazer (undo).
-function openForm({ title, body, submit = 'Salvar', save, buttons = [], done }) {
+function openForm({ title, body, submit = 'Salvar', save, buttons = [], done, next }) {
   const d = $('#dialog');
   if ($('#toast', d)) document.body.append($('#toast'));
   d.innerHTML = `<form novalidate><header><h2 id="dtitle">${title}</h2><button type="button" data-close aria-label="Fechar">${ic('x')}</button></header>${body}<p class="error wide" role="alert" hidden></p><div class="actions wide">${buttons.map((b, i) => `<button type="button" class="${b.danger ? 'link danger' : ''}" data-i="${i}">${b.label}</button>`).join('')}<button class="primary">${submit}</button></div></form>`;
@@ -937,7 +966,7 @@ function openForm({ title, body, submit = 'Salvar', save, buttons = [], done }) 
   let busy = false;
   const go = async (def) => {
     if (busy) return;
-    if (!def.danger) {
+    if (!def.danger && !def.skip) {
       const bad = [...form.querySelectorAll('input, select')].filter(showError);
       if (bad.length) { bad[0].focus(); return; }
     }
@@ -951,12 +980,13 @@ function openForm({ title, body, submit = 'Salvar', save, buttons = [], done }) 
       await def.run(f, form);
       const msg = def.done ?? done;
       if (def.keep) def.keep(form); else d.close();
-      toast(typeof msg === 'function' ? msg(f) : msg, def.undo);
+      if (msg) toast(typeof msg === 'function' ? msg(f) : msg, def.undo);
       await load();
+      def.next?.();
     } catch (e) { fail.textContent = e.message; fail.hidden = false; if (!d.open) toast(e.message); }
     finally { busy = false; btns.forEach((b) => { b.disabled = false; }); }
   };
-  form.onsubmit = (e) => { e.preventDefault(); go({ run: save }); };
+  form.onsubmit = (e) => { e.preventDefault(); go({ run: save, next }); };
   form.onclick = (e) => {
     const b = e.target.closest('button');
     if (!b) return;
@@ -970,6 +1000,7 @@ function openForm({ title, body, submit = 'Salvar', save, buttons = [], done }) 
     const el = e.target;
     if (el.name === 'kind' && form.category_id) form.category_id.innerHTML = catOptions(el.value);
     if ($('#bucket', form)) { if (el.name === 'bucket') form.dataset.bucket = '1'; else if (el.name === 'kind' || el.name === 'category_id') syncBucket(form); }
+    if ('mostrar' in el.dataset) form.querySelectorAll('[data-senha]').forEach((x) => { x.type = el.checked ? 'text' : 'password'; });
     if ((el.dataset.money || el.dataset.balance) && el.value.trim() && !fieldError(el)) el.value = plainMoney.format(parseBalance(el.value) / 100);
   };
   // Depois do primeiro erro, o campo se corrige enquanto a pessoa digita.
@@ -1217,7 +1248,7 @@ const ACTS = {
   rule: () => ruleForm(), salary: () => salaryForm(),
   account: () => accountForm(), card: () => cardForm(), transfer: transferForm,
   recurring: () => recurringForm(), category: () => categoryForm(), goal: () => goalForm(),
-  backup: () => guard(saveBackup()),
+  backup: () => backupForm(),
   restore: () => {
     let f = $('#file');
     if (!f) { f = document.createElement('input'); f.type = 'file'; f.id = 'file'; f.accept = '.json,application/json'; f.hidden = true; document.body.append(f); }
