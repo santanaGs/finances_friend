@@ -197,7 +197,9 @@ details { margin-top: 10px; } summary { cursor: pointer; color: var(--muted); fo
 #toast button { background: none; border-color: transparent; color: light-dark(#a9c6ff, #1e40af); font-weight: 600; } #toast button:hover { background: rgb(128 128 128 / .25); }
 
 dialog { border: 0; border-radius: 20px; background: var(--surface); color: var(--ink); width: min(520px, calc(100vw - 24px)); padding: 24px; max-height: calc(100dvh - 24px); box-shadow: 0 16px 48px rgb(0 0 0 / .3); }
-dialog::backdrop { background: rgb(8 14 30 / .55); }
+dialog::backdrop { background: rgb(8 14 30 / .55); touch-action: none; }
+/* Com uma janela aberta, a tela de trás fica parada. O espaço da barra de rolagem é reservado para nada pular. */
+html { scrollbar-gutter: stable; } html:has(dialog[open]) { overflow: hidden; } dialog { overscroll-behavior: contain; }
 form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 form > header { grid-column: 1 / -1; margin: 0; } form h2 { font-size: 20px; } form > header button { border: 0; background: none; padding: 0; width: 40px; margin: -4px -8px -4px 0; }
 form .wide { grid-column: 1 / -1; }
