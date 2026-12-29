@@ -3,6 +3,9 @@
 // quem estiver com o site aberto recebe o aviso para atualizar e, depois, vê a lista uma vez.
 // O quarto campo de um item, opcional, põe um botão que leva à tela (veja NEWS_GO em app.js).
 const NEWS = [
+  { v: 12, date: '29 de dezembro de 2026', items: [
+    ['smile', 'Visual mais limpo', 'Menos botões e textos repetidos. Em Contas, toque em Ver lançamentos para abrir a fatura. Em Lançamentos, use o botão Filtros no celular.'],
+  ] },
   { v: 11, date: '29 de dezembro de 2026', items: [
     ['bulb', 'Dicas na Simulação', 'Se a compra apertar o mês, veja para qual mês deixar ou em quantas vezes parcelar.', 'simular'],
   ] },

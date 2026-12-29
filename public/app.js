@@ -500,9 +500,15 @@ const views = {
     const toPay = sum(open) + dues.filter((i) => i.month === month).reduce((a, i) => a + i.open, 0);
     const paid = Math.max(0, spent - toPay);
     const reserve = S.goals.find((g) => g.reserve_months);
-    const parts = [['Já pago', paid, 'var(--out)'], ['Ainda a pagar', toPay, 'color-mix(in srgb, var(--out) 45%, var(--surface))'], ...(left > 0 ? [['Sobra', left, 'var(--track)']] : [])];
+    const parts = [['Já pago', paid, '#fff'], ['A pagar', toPay, 'rgb(255 255 255 / .55)'], ...(left > 0 ? [['Sobra', left, 'rgb(255 255 255 / .2)']] : [])];
+    const bill = (t) => {
+      const late = t.date < S.today;
+      return `<li><span class="grow"><span class="t">${t.card ? `Fatura ${esc(t.card.name)}` : label(t)}</span><span class="small ${late ? 'late' : 'muted'}">${late ? 'Atrasada, venceu ' : ''}${dShort(t.date)}</span></span><span class="num">${money(t.card ? t.open : t.amount)}</span>${t.card ? `<button class="link" data-pay="${t.card.id}" data-invoice="${t.month}" aria-label="Pagar fatura ${esc(t.card.name)}">Pagar</button>` : `<button class="link" data-paid="${t.id}" aria-pressed="false" aria-label="Marcar ${esc(t.description)} como pago">Pagar</button>`}</li>`;
+    };
+    // As 5 primeiras e todas as atrasadas ficam à vista.
+    const shown = Math.max(5, bills.filter((t) => t.date < S.today).length), rest = bills.slice(shown);
     return `${firstSteps()}${closingNote()}${backupNote()}
-    <section class="panel">
+    <section class="panel top">
       <div class="hero"><div><h2 class="muted" style="font-weight:500">${left < 0 ? 'Falta' : 'Sobra'} em ${mYear(month)}</h2><b>${money(Math.abs(left))}</b><span class="muted">${note}</span></div>
       ${S.accounts.length ? `<div class="side"><span class="muted">Em conta hoje</span><b>${money(S.accounts.reduce((a, c) => a + c.balance, 0))}</b></div>` : ''}</div>
       ${income || spent ? `<div class="split" aria-hidden="true">${parts.filter((p) => p[1] > 0).map((p) => `<i style="--c:${p[2]};flex:${p[1]} 0 0"></i>`).join('')}</div>` : ''}
@@ -511,15 +517,12 @@ const views = {
     ${divisionCard()}
     <div class="cols">
       <div class="stack"><section class="panel"><div class="head"><h2>Para onde vai o dinheiro</h2><button class="link" data-tab="analise">Ver análise</button></div>
-        ${cats.length ? topCats.map(([id, v]) => meter(id, v, max, spent)).join('') + (cats.length > topCats.length ? `<button class="link" style="margin:4px 0 0 -10px" data-tab="analise">Ver mais ${cats.length - topCats.length} ${cats.length - topCats.length === 1 ? 'categoria' : 'categorias'}</button>` : '') : `<div class="empty">Nenhum gasto em ${mName(month)}. Comece pelas contas que se repetem, como aluguel e internet: você cadastra uma vez e elas aparecem todo mês.<br><button data-act="recurring">Cadastrar gasto fixo</button></div>`}
+        ${cats.length ? topCats.map(([id, v]) => meter(id, v, max)).join('') + (cats.length > topCats.length ? `<button class="link" style="margin:4px 0 0 -10px" data-tab="analise">Ver mais ${cats.length - topCats.length} ${cats.length - topCats.length === 1 ? 'categoria' : 'categorias'}</button>` : '') : `<div class="empty">Nenhum gasto em ${mName(month)}. Comece pelas contas que se repetem, como aluguel e internet: você cadastra uma vez e elas aparecem todo mês.<br><button data-act="recurring">Cadastrar gasto fixo</button></div>`}
       </section>
-      ${reserve ? `<section class="panel"><div class="head" style="margin-bottom:4px"><h2>Reserva de emergência</h2><button class="link" data-tab="planejar">Ver</button></div><div class="stat"><b>${covers(reserve)}</b><span class="muted small">cobertos, de ${reserve.reserve_months} planejados</span></div>${progress(reserve)}</section>` : ''}
+      ${reserve ? `<section class="panel"><div class="head" style="margin-bottom:4px"><h2>Reserva de emergência</h2><button class="link" data-tab="planejar">Ver</button></div><p><b>${covers(reserve)}</b> <span class="muted">de ${reserve.reserve_months} planejados</span></p>${progress(reserve)}</section>` : ''}
       </div>
       <div class="stack"><section class="panel"><div class="head"><h2>Contas a pagar</h2></div>
-        ${bills.length ? `<ul class="steps bills">${bills.map((t) => {
-          const late = t.date < S.today;
-          return `<li><span class="grow"><span class="t">${t.card ? `Fatura ${esc(t.card.name)}` : label(t)}</span><span class="small ${late ? 'late' : 'muted'}">${late ? 'Atrasada, venceu ' : ''}${dShort(t.date)}</span></span><span class="num">${money(t.card ? t.open : t.amount)}</span>${t.card ? `<button data-pay="${t.card.id}" data-invoice="${t.month}" aria-label="Pagar fatura ${esc(t.card.name)}">Pagar</button>` : `<button data-paid="${t.id}" aria-pressed="false" aria-label="Marcar ${esc(t.description)} como pago">Pagar</button>`}</li>`;
-        }).join('')}</ul>` : '<p class="empty">Nada em aberto.</p>'}
+        ${bills.length ? `<ul class="steps bills">${bills.slice(0, shown).map(bill).join('')}</ul>${rest.length ? `<details class="more-list" data-plan="bills" ${openedPlans.has('bills') ? 'open' : ''}><summary>Mais ${rest.length} ${rest.length === 1 ? 'conta' : 'contas'}, ${money(rest.reduce((a, t) => a + (t.card ? t.open : t.amount), 0))}</summary><ul class="steps bills">${rest.map(bill).join('')}</ul></details>` : ''}` : '<p class="empty">Nada em aberto.</p>'}
       </section>
       </div>
     </div>
@@ -582,11 +585,10 @@ const views = {
       const current = invoiceMonth(c, now);
       const status = !items.length ? 'Sem compras' : !inv.pending ? 'Paga' : due < now ? `<span class="late">Atrasada, venceu em ${dShort(due)}</span>` : `${closes <= now ? 'Fechada' : `Fecha em ${dShort(closes)}`}, vence em ${dShort(due)}`;
       const lim = c.credit_limit, p = lim ? c.used / lim : 0;
-      return `<section class="panel"><div class="head"><h3 style="margin:0;font-size:var(--t16)"><button class="link" style="margin-left:-10px;font-weight:650" data-edit-card="${c.id}" aria-label="Editar ${esc(c.name)}">${ic('card')}${esc(c.name)}</button></h3><div class="actions" style="margin:0"><button data-buy="${c.id}">Lançar compra</button>${inv.pending ? `<button data-pay="${c.id}" data-invoice="${month}">Pagar fatura</button>` : items.length ? `<button data-unpay="${c.id}">Reabrir fatura</button>` : ''}</div></div>
+      return `<section class="panel"><div class="head"><h3 style="margin:0;font-size:var(--t16)"><button class="link" style="margin-left:-10px;font-weight:650;color:var(--ink)" data-edit-card="${c.id}" aria-label="Editar ${esc(c.name)}">${ic('card')}${esc(c.name)}</button></h3><div class="actions" style="margin:0"><button data-buy="${c.id}">Lançar compra</button>${inv.pending ? `<button data-pay="${c.id}" data-invoice="${month}">Pagar fatura</button>` : items.length ? `<button data-unpay="${c.id}">Reabrir fatura</button>` : ''}</div></div>
         <div class="cols even"><div class="stat"><span class="muted small">Fatura de ${mName(month)}</span><b>${money(inv.total)}</b><span class="small muted">${status}${inv.pending && inv.open !== inv.total ? `. Em aberto: ${money(inv.open)}` : ''}</span></div>
-        <div>${lim ? `<div class="head small" style="margin:0"><span class="muted">Limite usado</span><span>${money(c.used)} de ${money(lim)}</span></div><div class="track ${p > 1 ? 'bad' : p >= 0.8 ? 'warn' : ''}"><i style="width:${Math.max(0, Math.min(100, p * 100))}%"></i></div><span class="small ${p > 1 ? 'late' : 'muted'}">${p > 1 ? `Passou ${money(c.used - lim)} do limite` : `Disponível: ${money(lim - c.used)}`}</span>` : '<span class="muted small">Sem limite cadastrado</span>'}
-        ${current !== month ? `<div class="small" style="margin-top:6px"><button class="link" style="margin-left:-10px;text-align:left" data-month="${current}">Compras de hoje entram na fatura de ${mName(current)}</button></div>` : ''}</div></div>
-        ${items.length ? `<div style="margin-top:14px;border-top:1px solid var(--grid)">${list(items.map((t) => row({ icon: catIcon(t), title: esc(t.description), meta: groupTag(t) + [dShort(t.date), esc(catName(t.category_id)), nth(t), t.kind === 'entrada' ? 'estorno' : ''].filter(Boolean).join(', '), value: `${t.kind === 'entrada' ? '− ' : ''}${money(t.amount)}`, attrs: `data-edit-tx="${t.id}"` })))}</div>` : ''}
+        <div>${lim ? `<div class="head small" style="margin:0"><span class="${p > 1 ? 'late' : 'muted'}">${p > 1 ? 'Passou do limite' : 'Limite usado'}</span><span>${money(c.used)} <span class="muted">de ${money(lim)}</span></span></div><div class="track ${p > 1 ? 'bad' : p >= 0.8 ? 'warn' : ''}"><i style="width:${Math.max(0, Math.min(100, p * 100))}%"></i></div>` : '<span class="muted small">Sem limite cadastrado</span>'}</div></div>
+        ${items.length ? `<details class="more-list" data-plan="card-${c.id}" ${openedPlans.has(`card-${c.id}`) ? 'open' : ''}><summary>Ver ${items.length === 1 ? '1 lançamento' : `${items.length} lançamentos`}</summary>${current !== month ? `<p class="muted small">Compras de hoje entram na fatura de ${mName(current)}.</p>` : ''}${list(items.map((t) => row({ icon: catIcon(t), title: esc(t.description), meta: groupTag(t) + [dShort(t.date), esc(catName(t.category_id)), nth(t), t.kind === 'entrada' ? 'estorno' : ''].filter(Boolean).join(', '), value: `${t.kind === 'entrada' ? '− ' : ''}${money(t.amount)}`, attrs: `data-edit-tx="${t.id}"` })))}</details>` : ''}
       </section>`;
     }).join('') : '<section class="panel"><p class="empty">Cadastre seus cartões com os dias de fechamento e vencimento. Cada compra vai sozinha para a fatura certa, inclusive as parcelas.</p></section>'}
     ${openPlans().length ? `<section class="panel narrow-only"><div class="head" style="margin:0"><div><h2>Compras parceladas</h2><p class="muted small">${openPlans().length === 1 ? '1 compra em andamento' : `${openPlans().length} compras em andamento`}, faltam ${money(openPlans().reduce((a, p) => a + p.rest, 0))}.</p></div><button data-tab="parcelas">Ver parcelas</button></div></section>` : ''}`;
@@ -627,7 +629,7 @@ const views = {
 
   lancamentos() {
     return `<section class="panel">
-      <div class="filters"><input id="q" type="search" placeholder="Buscar pela descrição" aria-label="Buscar pela descrição" value="${esc(filter.q)}">
+      <div class="filters ${filter.open || filter.kind || filter.cat ? 'open' : ''}"><input id="q" type="search" placeholder="Buscar pela descrição" aria-label="Buscar pela descrição" value="${esc(filter.q)}"><button class="link narrow-only" data-act="filters" aria-expanded="${!!(filter.open || filter.kind || filter.cat)}">Filtros</button>
       <select id="fkind" aria-label="Tipo"><option value="">Todos os tipos</option><option value="gasto">Só gastos</option><option value="entrada">Só entradas</option></select>
       <select id="fcat" aria-label="Categoria"><option value="">Todas as categorias</option>${S.categories.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join('')}<option value="none">Sem categoria</option></select></div>
       <div id="txs"></div></section>`;
@@ -652,7 +654,7 @@ const views = {
     const total = S.categories.reduce((a, c) => a + (c.budget || 0), 0);
     const cats = (kind) => list(S.categories.filter((c) => c.kind === kind).map((c) => {
       const v = spent(c.id), over = c.budget && v > c.budget;
-      return row({ icon: kind === 'entrada' ? 'income' : CAT_ICONS[c.name] || 'tag', title: esc(c.name), late: over, meta: kind === 'entrada' ? '' : `${GROUPS[groupOf(c)][0]}. ` + (!c.budget ? 'Sem limite' : over ? `Passou ${money(v - c.budget)} do limite de ${money(c.budget)}` : `Limite de ${money(c.budget)}, restam ${money(c.budget - v)}`), value: money(v), attrs: `data-edit-category="${c.id}"` });
+      return row({ icon: kind === 'entrada' ? 'income' : CAT_ICONS[c.name] || 'tag', title: esc(c.name), late: over, meta: kind === 'entrada' ? '' : GROUPS[groupOf(c)][0] + (!c.budget ? '' : '. ') + (!c.budget ? '' : over ? `Passou ${money(v - c.budget)} do limite de ${money(c.budget)}` : `Limite de ${money(c.budget)}, restam ${money(c.budget - v)}`), value: money(v), attrs: `data-edit-category="${c.id}"` });
     }));
     return `${divisionPanel()}
     <section class="panel"><div class="head"><h2>Reserva de emergência</h2>${g ? `<div class="actions"><button data-edit-goal="${g.id}">Editar plano</button><button data-move="${g.id}">Guardar ou retirar</button></div>` : ''}</div>
@@ -668,13 +670,13 @@ const views = {
   },
 };
 
-function meter(id, v, max, total) {
+function meter(id, v, max) {
   const c = S.categories.find((x) => x.id === id);
   const b = c?.budget;
   const p = b ? v / b : 0;
   const cls = !b ? '' : p > 1 ? 'bad' : p >= 0.8 ? 'warn' : '';
   const info = !b ? '' : p > 1 ? `<span class="late">Passou ${money(v - b)} do limite de ${money(b)}</span>` : `${p >= 0.8 ? 'Perto do limite: restam' : 'Restam'} ${money(b - v)} de ${money(b)}`;
-  return `<button class="meter" data-cat="${id ?? 'none'}" title="Ver os lançamentos"><span class="row"><span class="cat">${ic(CAT_ICONS[catName(id)] || 'tag')}${esc(catName(id))}</span><span class="num"><span class="muted small">${share(v, total)}</span>&ensp;${money(v)}</span></span><span class="bullet ${cls}">${b ? `<u style="width:${b / max * 100}%"></u>` : ''}<i style="width:${v / max * 100}%"></i>${p > 1 ? `<s style="left:${b / max * 100}%"></s>` : ''}</span><span class="muted small">${info}</span></button>`;
+  return `<button class="meter" data-cat="${id ?? 'none'}" title="Ver os lançamentos"><span class="row"><span class="cat">${ic(CAT_ICONS[catName(id)] || 'tag')}${esc(catName(id))}</span><span class="num">${money(v)}</span></span><span class="bullet ${cls}">${b ? `<u style="width:${b / max * 100}%"></u>` : ''}<i style="width:${v / max * 100}%"></i>${p > 1 ? `<s style="left:${b / max * 100}%"></s>` : ''}</span>${info ? `<span class="muted small">${info}</span>` : ''}</button>`;
 }
 
 const groupTag = (t) => { if (t.kind !== 'gasto') return ''; const g = groupOfTx(t); return `<span class="tag ${g}">${GROUPS[g][1]}</span>`; };
@@ -745,35 +747,30 @@ function warnLimits(before) {
 }
 function splitInfo(r, left) {
   const gap = r.target - r.value;
-  if (r.k === 'guardar') return gap <= 0 ? 'Você passou do mínimo. Quanto mais guardar, melhor' : `Faltam ${money(gap)} para o mínimo${left > 0 ? `. Ainda sobram ${money(left)} no mês` : ''}`;
+  if (r.k === 'guardar') return gap <= 0 ? 'Mínimo atingido' : `Faltam ${money(gap)} para o mínimo${left > 0 ? `. Ainda sobram ${money(left)} no mês` : ''}`;
   return gap < 0 ? `Passou ${money(-gap)} do limite` : `Restam ${money(gap)}`;
 }
 const isOver = (r) => !!splitParts() && r.k !== 'guardar' && r.value > r.target;
 const splitBar = (r, max) => `<span class="bullet ${isOver(r) ? 'bad' : ''}"><u style="width:${r.target / max * 100}%"></u><i style="width:${r.value / max * 100}%"></i><s style="left:${r.target / max * 100}%"></s></span>`;
 const splitNote = (r, left) => `<span class="${isOver(r) ? 'late' : r.k === 'guardar' && r.value >= r.target ? 'free' : 'muted'}">${splitInfo(r, left)}</span>`;
-function splitAlert(rows) {
-  const over = rows.filter(isOver);
-  return over.length ? `<p class="alert">${ic('alert')}<span>${over.map((r, i) => `${i ? 'os' : 'Os'} ${groupText[r.k]} passaram <b>${money(r.value - r.target)}</b> do limite`).join(' e ')}.</span></p>` : '';
-}
 function splitRow(r, income, left, max) {
   if (!splitParts()) return `<li><div class="grow"><span class="row"><b>${GROUPS[r.k][1]}</b><b class="num">${money(r.value)}</b></span><span class="muted small">${GROUPS[r.k][3]}</span><span class="bullet">${r.value ? `<i style="width:${r.value / max * 100}%"></i>` : ''}</span><span class="muted small">${r.value ? share(r.value, income) : '0%'} do que entra</span></div></li>`;
-  return `<li><div class="grow"><span class="row"><b>${GROUPS[r.k][1]}</b><b class="num">${money(r.value)}</b></span><span class="muted small">${GROUPS[r.k][3]}</span>
-    ${splitBar(r, max)}<span class="row small">${splitNote(r, left)}<span class="muted num">${r.k === 'guardar' ? 'Mínimo' : 'Limite'} de ${r.goal}%, ${money(r.target)}</span></span></div></li>`;
+  return `<li><div class="grow"><span class="row"><b>${GROUPS[r.k][1]}</b><span class="num"><b>${money(r.value)}</b> <span class="muted small">de ${money(r.target)}</span></span></span>
+    ${splitBar(r, max)}<span class="row small">${splitNote(r, left)}<span class="muted num">${r.k === 'guardar' ? 'mínimo de' : 'até'} ${r.goal}%</span></span></div></li>`;
 }
 function divisionPanel() {
   const { income, rows, left } = division(), parts = splitParts();
-  const head = `<div class="head"><div><h2>${parts ? 'Limites do seu salário' : 'Para onde vai seu salário'}</h2><p class="muted small">${parts ? `Divisão ${splitName()}` : 'Sem divisão'}${income ? `, sobre ${money(income)} que entram em ${mName(month)}` : ''}</p></div><button data-act="rule">${parts ? 'Mudar divisão' : 'Escolher divisão'}</button></div>`;
+  const head = `<div class="head"><div><h2>${parts ? 'Limites do seu salário' : 'Para onde vai seu salário'}</h2><p class="muted small">${parts ? `Divisão ${splitName()}` : 'Sem divisão'}${income ? ` de ${money(income)}` : ''}</p></div><button data-act="rule">${parts ? 'Mudar divisão' : 'Escolher divisão'}</button></div>`;
   if (!income) return `<section class="panel">${head}<div class="empty">Cadastre seu salário, já com os descontos, ${parts ? 'para ver quanto isso dá em reais e receber um aviso quando passar do limite' : 'para ver quanto dele vai para cada parte'}.<br><button data-act="salary">Cadastrar salário</button></div></section>`;
   const max = Math.max(...rows.flatMap((r) => [r.value, r.target]), 1);
-  return `<section class="panel">${head}${splitAlert(rows)}<ul class="split-list">${rows.map((r) => splitRow(r, income, left, max)).join('')}</ul>
-    <p class="muted small">Categoria no grupo errado? Clique nela, em Limites por categoria, e mude.</p></section>`;
+  return `<section class="panel">${head}<ul class="split-list">${rows.map((r) => splitRow(r, income, left, max)).join('')}</ul></section>`;
 }
 // Resumo: quanto cada parte vale em reais e quanto já foi usado.
 function divisionCard() {
   const { income, rows } = division();
   if (!income || !splitParts()) return '';
-  return `<section class="panel"><div class="head"><h2>Limites do seu salário</h2><button class="link" data-tab="planejar" aria-label="Ver limites, divisão ${splitName()}">${splitName()}</button></div>${splitAlert(rows)}
-    <ul class="split-cards">${rows.map((r) => `<li><span class="muted">${GROUPS[r.k][1]}, ${r.k === 'guardar' ? 'mínimo de' : 'até'} ${r.goal}%</span><b>${money(r.target)}</b>${splitBar(r, Math.max(r.value, r.target, 1))}<span class="small ${isOver(r) ? 'late' : r.k === 'guardar' && r.value >= r.target ? 'free' : 'muted'}">${r.k === 'guardar' ? 'Guardado' : 'Usado'}: ${money(r.value)}</span></li>`).join('')}</ul></section>`;
+  return `<section class="panel"><div class="head"><h2>Limites do seu salário</h2><button class="link" data-tab="planejar" aria-label="Ver limites, divisão ${splitName()}">${splitName()}</button></div>
+    <ul class="split-cards">${rows.map((r) => `<li><span class="row"><span>${GROUPS[r.k][1]}</span><span class="num"><b>${money(r.value)}</b> <span class="muted small">de ${money(r.target)}</span></span></span>${splitBar(r, Math.max(r.value, r.target, 1))}${isOver(r) ? `<span class="small late">Passou ${money(r.value - r.target)} do limite</span>` : ''}</li>`).join('')}</ul></section>`;
 }
 
 // ---------- fechamento do mês ----------
@@ -1681,6 +1678,7 @@ const ACTS = {
   tour, newsGo: (d) => { $('#dialog').close(); NEWS_GO[d.to]().run(); }, privacy: privacyForm, install: () => { $('#menu').close(); installForm(null, true); }, news: () => newsForm(), update: () => location.reload(), installNow: () => guard(installNow()), tx: () => txForm(), reserve: () => reserveForm(),
   csv: () => { const y = month.slice(0, 4); guard(api('GET', `export.csv?year=${y}`).then((t) => download(`gastos-${y}.csv`, 'text/csv;charset=utf-8', t))); },
   snooze: () => { localStorage.setItem('gastos-adiar', String(Date.now() + 7 * 864e5)); render(); },
+  filters: () => { const box = $('.filters'); filter.open = box.classList.toggle('open'); $('[data-act=filters]').setAttribute('aria-expanded', filter.open); },
   clear: () => { Object.assign(filter, { q: '', cat: '', kind: '' }); render(); },
   skipStep: () => { localStorage.setItem('gastos-pulei', JSON.stringify([...skipped(), nextStep()[1]])); render(); },
   simTry, simClear: () => { sim = null; render(); $('#sim').amount.focus(); }, simLaunch: () => txForm(null, null, readBuy($('#sim'))),
