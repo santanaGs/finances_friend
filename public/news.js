@@ -1,0 +1,12 @@
+// Novidades de cada versão, da mais nova para a mais antiga.
+// Ao publicar algo que as pessoas vão notar, acrescente um item no começo com o próximo número:
+// quem estiver com o site aberto recebe o aviso para atualizar e, depois, vê a lista uma vez.
+const NEWS = [
+  { v: 2, date: '29 de dezembro de 2026', items: [
+    ['tag', 'Essenciais, Pessoais ou Guardar', 'Escolha o tipo em cada gasto. Os limites do salário acompanham.'],
+    ['moon', 'Tema claro e escuro', 'Segue o seu aparelho, ou fixe o que preferir.'],
+    ['device', 'Mais fácil no celular', 'Telas mais compactas, com o botão + sempre à mão.'],
+    ['shield', 'Leve seus dados para outro aparelho', 'Em Planejamento, baixe uma cópia e restaure no outro.'],
+    ['bulb', 'Aviso de novidades', 'Quando sair uma versão nova, você fica sabendo por aqui.'],
+  ] },
+];

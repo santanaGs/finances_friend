@@ -14,6 +14,10 @@ Controle de gastos que roda inteiro no navegador: contas, cartões e faturas, co
 
 Importe este repositório na Vercel e publique. O `vercel.json` já define tudo: não há build nem variáveis de ambiente.
 
+## Avisar sobre uma versão nova
+
+Acrescente um item no começo de `public/news.js` com o próximo número. Quem estiver com o site aberto vê o botão **Atualizar** e, depois, a lista de novidades uma vez. Sem esse item, a mudança vai ao ar sem aviso.
+
 ## Rodar no computador
 
 `npx serve public`
@@ -22,4 +26,5 @@ Importe este repositório na Vercel e publique. O `vercel.json` já define tudo:
 
 - `public/db.js`: banco e regras (faturas, parcelas, fixos, dias úteis).
 - `public/app.js`: telas.
+- `public/news.js`: novidades de cada versão.
 - `public/sw.js`: funcionamento sem internet.

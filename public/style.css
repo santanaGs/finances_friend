@@ -227,6 +227,9 @@ details .steps span:not(.mark) { color: var(--ink); }
 .rules input { width: 20px; height: 20px; flex: none; accent-color: var(--accent); outline: none; } .rules .row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; } .rules b { font-size: 18px; }
 .strip3 { display: flex; gap: 2px; height: 8px; margin: 8px 0; } .strip3 i { border-radius: 3px; background: var(--c); }
 
+#update { position: sticky; top: 8px; z-index: 18; display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; padding: 10px 10px 10px 16px; border-radius: 12px; background: var(--track); }
+.news { display: grid; gap: 14px; } .news + .news { border-top: 1px solid var(--grid); padding-top: 16px; }
+
 /* Guia de boas-vindas */
 #help { margin-left: auto; background: none; color: var(--muted); }
 form.tour { display: block; } form.tour > header { margin: -8px 0 16px; gap: 24px; } form.tour > header button { width: auto; padding: 7px 10px; margin: 0 -10px 0 0; }

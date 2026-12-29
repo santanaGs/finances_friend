@@ -239,7 +239,7 @@ const installed = () => navigator.standalone === true || matchMedia('(display-mo
 const needsInstall = () => isIOS && !installed();
 // O Chrome avisa quando dá para instalar com um toque; nos outros, fica o passo a passo.
 let installEvent = null;
-addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvent = e; localStorage.removeItem('gastos-instalado'); if (S && !$('#dialog').open) render(); });
+addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvent = e; localStorage.removeItem('gastos-instalado'); const box = $('#dialog .install'); if ($('#dialog').open && box) box.outerHTML = installSteps(isIOS || isAndroid); else if (S && !$('#dialog').open) render(); });
 addEventListener('appinstalled', () => { installEvent = null; localStorage.setItem('gastos-instalado', '1'); if (S) render(); toast('Instalado. Procure o ícone Gastos na tela inicial.'); });
 async function installNow() {
   const e = installEvent;
@@ -256,13 +256,50 @@ function installSteps(only) {
     <div data-os="android" ${on === 'android' ? '' : 'hidden'}>${now}${stepList('Abra este site no <b>Chrome</b>.', 'Toque nos <b>três pontos</b>, no canto da tela.', 'Toque em <b>Adicionar à tela inicial</b> e depois em <b>Instalar</b>.', 'Abra pelo ícone <b>Gastos</b>.')}<p class="muted small">Seus dados continuam os mesmos no Chrome e no aplicativo.</p></div>
     <div data-os="ios" ${on === 'ios' ? '' : 'hidden'}>${stepList('Abra este site no <b>Safari</b>.', 'Toque em <b>Compartilhar</b>, o quadrado com uma seta para cima. Se não aparecer, toque antes nos <b>três pontos</b>.', 'Role e toque em <b>Adicionar à Tela de Início</b>. Se aparecer <b>Abrir como App Web</b>, deixe ligado.', 'Toque em <b>Adicionar</b> e abra pelo ícone <b>Gastos</b>.')}<p class="muted small">${S.tx.length || S.accounts.length ? 'O aplicativo começa vazio, separado do Safari. Baixe uma cópia aqui e restaure por lá.' : 'Faça isso antes de começar: o que você lançar no Safari não aparece no aplicativo, e o Safari pode apagar dados de sites que ficam dias sem uso.'}</p></div></div>`;
 }
-function installForm() {
+// "then" roda ao fechar: na primeira visita, é o guia de como usar.
+function installForm(then) {
   const d = $('#dialog');
   if ($('#toast', d)) document.body.append($('#toast'));
-  d.innerHTML = `<form method="dialog"><header><h2 id="dtitle">Coloque na tela inicial</h2><button aria-label="Fechar">${ic('x')}</button></header><div class="wide">${installSteps()}</div><div class="actions wide"><button>Entendi</button></div></form>`;
+  d.innerHTML = `<form method="dialog"><header><h2 id="dtitle">Coloque na tela inicial</h2><button aria-label="Fechar">${ic('x')}</button></header><p class="wide">Abre como aplicativo e funciona sem internet.</p><div class="wide">${installSteps(isIOS || isAndroid)}</div><div class="actions wide"><button>${then ? 'Agora não' : 'Entendi'}</button></div></form>`;
+  d.addEventListener('close', () => { localStorage.setItem('gastos-instalar', 'visto'); if (then) then(); }, { once: true });
   d.showModal();
 }
 const installPanel = () => (installed() ? '' : `<section class="panel"><div class="head"><h2>Usar como aplicativo</h2></div><p class="muted">Ícone na tela inicial, tela cheia e uso sem internet.</p><div class="actions" style="justify-content:start;margin-top:14px"><button data-act="install">${ic('device')}Ver passo a passo</button></div></section>`);
+// ---------- novidades ----------
+const newsPanel = () => `<section class="panel"><div class="head" style="margin:0"><div><h2>Novidades</h2><p class="muted small">Última versão: ${NEWS[0].date}</p></div><button data-act="news">Ver novidades</button></div></section>`;
+function newsForm(list = NEWS) {
+  const d = $('#dialog');
+  if ($('#toast', d)) document.body.append($('#toast'));
+  d.innerHTML = `<form method="dialog"><header><h2 id="dtitle">Novidades</h2><button aria-label="Fechar">${ic('x')}</button></header>${list.map((n) => `<section class="wide news"><p class="muted small">${n.date}</p>${points(...n.items.map((x) => point(...x)))}</section>`).join('')}<div class="actions wide"><button class="primary">Entendi</button></div></form>`;
+  localStorage.setItem('gastos-versao', String(NEWS[0].v));
+  d.showModal();
+}
+// Quem deixa o site aberto por dias só recebe a versão nova ao recarregar; este aviso oferece isso.
+let checkedAt = Date.now();
+async function checkVersion() {
+  if (document.hidden || Date.now() - checkedAt < 10 * 60000) return;
+  try {
+    const r = await fetch('/news.js', { cache: 'no-store' });
+    if (!r.ok) return;
+    checkedAt = Date.now();
+    if (Number((await r.text()).match(/\{ v: (\d+)/)?.[1]) > NEWS[0].v) {
+      $('#update').innerHTML = '<span><b>Tem versão nova no ar.</b> Seus dados continuam aqui.</span><button class="primary" data-act="update">Atualizar</button>';
+      $('#update').hidden = false;
+    }
+  } catch { /* sem internet: tenta de novo depois */ }
+}
+// Uma janela por vez. Primeira visita: instalar (no celular) e depois o guia. Quem já usa: as novidades.
+function openings() {
+  const empty = ![S.accounts, S.cards, S.recurring, S.tx].some((x) => x.length), first = empty && !localStorage.getItem('gastos-boas-vindas');
+  const install = (isIOS || isAndroid) && !installed() && !localStorage.getItem('gastos-instalar');
+  if (first) {
+    localStorage.setItem('gastos-versao', String(NEWS[0].v));
+    if (install) installForm(tour); else tour();
+    return;
+  }
+  const seen = Number(localStorage.getItem('gastos-versao')) || 1, fresh = NEWS.filter((n) => n.v > seen);
+  if (fresh.length) newsForm(fresh); else if (install) installForm();
+}
 const point = (icon, title, info) => `<li><span class="ico">${ic(icon)}</span><span class="grow"><b>${title}</b><span class="muted">${info}</span></span></li>`;
 const points = (...p) => `<ul class="points">${p.join('')}</ul>`;
 function tourSteps(first) {
@@ -280,27 +317,27 @@ function tourSteps(first) {
       show(); form.amount.addEventListener('input', show);
     },
     next: async (f) => { await saveSalary(f, salaryOf()); await load(); } };
-  const install = { title: isIOS ? 'Antes, coloque na tela inicial' : 'Coloque na tela inicial', body: () => `<p>Abre como aplicativo e funciona sem internet.</p>${installSteps(true)}` };
   const how = [
-    { title: 'Lance seus gastos', body: () => `<p>Toque em <b>Novo</b> sempre que gastar. Em compras divididas, escolha <b>Parcelado</b>: cada parcela entra no mês certo.</p><div class="demo"><span class="row"><b>Tênis</b><b>5 × ${money(8000)}</b></span><span class="pips" aria-hidden="true"><i class="ok"></i><i class="now"></i><i></i><i></i><i></i></span><span class="muted">Parcela 2 de 5, termina em abril</span></div>` },
+    { title: 'Lance seus gastos', body: () => `<p>Toque no botão <b>+</b> sempre que gastar. Em compras divididas, escolha <b>Parcelado</b>: cada parcela entra no mês certo.</p><div class="demo"><span class="row"><b>Tênis</b><b>5 × ${money(8000)}</b></span><span class="pips" aria-hidden="true"><i class="ok"></i><i class="now"></i><i></i><i></i><i></i></span><span class="muted">Parcela 2 de 5, termina em abril</span></div>` },
     { title: 'No cartão, vale o mês da fatura', body: () => `<p>A compra conta no mês em que você paga a fatura, não no dia da compra.</p><div class="demo"><ol class="flow"><li><span class="muted">Você compra</span><b>20 de janeiro</b></li><li><span class="muted">Fatura fecha</span><b>25 de janeiro</b></li><li class="on"><span class="muted">Conta em</span><b>fevereiro</b></li></ol></div><p>Ao pagar, toque em <b>Pagar fatura</b>.</p>` },
-    ...(installed() ? [] : [{ title: 'Use como aplicativo', body: () => installSteps() }]),
     { title: 'Guarde uma cópia', body: () => points(
       point('shield', 'Limpar o navegador apaga tudo', 'Em Planejamento, toque em Baixar cópia de vez em quando. Ela também leva seus dados para outro aparelho.'),
       point('chart', 'Onde ver o resto', 'No celular, Análise abre pelo Resumo, Parcelas por Contas e Dicas por Planejar.')) },
   ];
   const ready = { title: () => (income() ? 'Pronto, você já tem uma base' : 'Tudo pronto'), body: () => `${income() ? `<p>Pela regra ${splitName()}, por mês:</p><div class="demo">${values(income())}</div>` : '<p>Quando cadastrar seu salário, você verá aqui quanto vai para cada parte.</p>'}${points(
-      point('plus', 'Lance seus gastos', 'Toque em Novo. O sistema avisa se passar do limite.'),
+      point('plus', 'Lance seus gastos', 'Toque no botão +. O sistema avisa se passar do limite.'),
       point('help', 'Ficou com dúvida?', 'Toque em Como usar, no alto da tela.'))}` };
   const welcome = { title: 'Saiba quanto sobra no fim do mês', body: () => `<p>Em dois passos você já tem uma base:</p>${points(
       point('pie', 'Escolha como dividir seu dinheiro', 'Entre o essencial, o pessoal e o que vai guardar.'),
       point('income', 'Informe seu salário', 'O sistema calcula quanto vai para cada parte.'),
       point('shield', 'Só você vê seus dados', 'Não temos acesso a nenhuma informação sua.'))}<div><button type="button" class="link" style="margin-left:-10px" data-act="restore">Já tenho uma cópia dos meus dados</button></div>` };
-  return first ? [welcome, privacy, ...((isIOS || isAndroid) && !installed() ? [install] : []), rule, salary, ready] : [privacy, rule, ...(salaryOf() ? [] : [salary]), ...how];
+  return first ? [welcome, privacy, rule, salary, ready] : [privacy, rule, ...(salaryOf() ? [] : [salary]), ...how];
 }
 function tour() {
   const d = $('#dialog'), first = !S.recurring.length && !S.accounts.length && !S.tx.length, steps = tourSteps(first);
   let i = 0, busy = false;
+  // Pular, concluir ou apertar Esc: o guia não abre mais sozinho.
+  const seen = () => localStorage.setItem('gastos-boas-vindas', 'visto'), end = () => { seen(); d.close(); };
   if ($('#toast', d)) document.body.append($('#toast'));
   d.innerHTML = '<form class="tour" novalidate></form>';
   const box = $('.tour', d);
@@ -317,7 +354,7 @@ function tour() {
   box.onclick = (e) => {
     const to = e.target.closest('[data-go]')?.dataset.go;
     if (!to || busy) return;
-    if (to === 'end') d.close(); else go(to === 'back' ? -1 : 1);
+    if (to === 'end') end(); else go(to === 'back' ? -1 : 1);
   };
   box.oninput = (e) => { if (e.target.getAttribute('aria-invalid')) showError(e.target); };
   // Continuar salva a etapa antes de avançar.
@@ -330,11 +367,10 @@ function tour() {
     try {
       await steps[i].next?.(Object.fromEntries(new FormData(box)));
       if (!d.open) return;
-      if (i === steps.length - 1) d.close(); else go(1);
+      if (i === steps.length - 1) end(); else go(1);
     } catch (err) { const p = $('.error', box); p.textContent = err.message; p.hidden = false; } finally { busy = false; }
   };
-  // Pular, concluir ou apertar Esc: o guia não abre mais sozinho.
-  d.addEventListener('close', () => localStorage.setItem('gastos-boas-vindas', 'visto'), { once: true });
+  d.addEventListener('close', seen, { once: true });
   d.showModal();
   $('#dtitle').focus();
 }
@@ -561,7 +597,7 @@ const views = {
     <div class="cols"><section class="panel"><div class="head"><div><h2>Limites por categoria</h2><p class="muted small">${total ? `Seus limites somam ${money(total)} por mês.` : 'Clique em uma categoria para definir quanto quer gastar por mês.'} Valores de ${mName(month)}.</p></div><button data-act="category">${ic('plus')}Nova categoria</button></div>${cats('gasto')}</section>
       <div class="stack"><section class="panel"><div class="head"><h2>Categorias de entrada</h2></div>${cats('entrada')}</section>
       <section class="panel narrow-only"><div class="head"><h2>Aparência</h2></div>${themePick('tema-painel')}<p class="muted small" style="margin-top:10px">No automático, acompanha o seu aparelho.</p></section>
-      <section class="panel"><div class="head"><h2>Seus dados</h2></div><p class="muted">Não temos acesso a nenhuma informação sua. Tudo fica salvo só neste navegador e não aparece em outro aparelho. Quem usa este mesmo navegador consegue ver. Se você limpar os dados do navegador, tudo se perde, então baixe uma cópia de tempos em tempos.</p><div class="actions" style="justify-content:start;margin-top:14px"><button data-act="csv">Planilha de ${month.slice(0, 4)}</button><button data-act="backup">Baixar cópia</button><button data-act="restore">Restaurar cópia</button></div><details><summary>Usar em dois lugares</summary><ol class="steps"><li><span class="mark" aria-hidden="true">1</span><span>Onde estão os dados mais novos, toque em <b>Baixar cópia</b>.</span></li><li><span class="mark" aria-hidden="true">2</span><span>Se for outro aparelho, envie o arquivo para ele.</span></li><li><span class="mark" aria-hidden="true">3</span><span>No outro lugar, em Planejamento, toque em <b>Restaurar cópia</b>.</span></li></ol><p class="muted small">Vale nos dois sentidos, entre o computador e o site. A cópia troca tudo, então use um lugar de cada vez.</p></details></section>${installPanel()}</div></div>`;
+      <section class="panel"><div class="head"><h2>Seus dados</h2></div><p class="muted">Não temos acesso a nenhuma informação sua. Tudo fica salvo só neste navegador e não aparece em outro aparelho. Quem usa este mesmo navegador consegue ver. Se você limpar os dados do navegador, tudo se perde, então baixe uma cópia de tempos em tempos.</p><div class="actions" style="justify-content:start;margin-top:14px"><button data-act="csv">Planilha de ${month.slice(0, 4)}</button><button data-act="backup">Baixar cópia</button><button data-act="restore">Restaurar cópia</button></div><details><summary>Usar em dois lugares</summary><ol class="steps"><li><span class="mark" aria-hidden="true">1</span><span>Onde estão os dados mais novos, toque em <b>Baixar cópia</b>.</span></li><li><span class="mark" aria-hidden="true">2</span><span>Se for outro aparelho, envie o arquivo para ele.</span></li><li><span class="mark" aria-hidden="true">3</span><span>No outro lugar, em Planejamento, toque em <b>Restaurar cópia</b>.</span></li></ol><p class="muted small">Vale nos dois sentidos, entre o computador e o site. A cópia troca tudo, então use um lugar de cada vez.</p></details></section>${installPanel()}${newsPanel()}</div></div>`;
   },
 };
 
@@ -1173,7 +1209,7 @@ function moveForm(g) {
 
 const ACTS = {
   plan: () => { txForm(null, Number(planFilter.match(/^c(\d+)/)?.[1]) || S.cards[0]?.id); $('#dialog form').plan[1].click(); },
-  tour, install: installForm, installNow: () => guard(installNow()), tx: () => txForm(), reserve: () => reserveForm(),
+  tour, install: () => installForm(), news: () => newsForm(), update: () => location.reload(), installNow: () => guard(installNow()), tx: () => txForm(), reserve: () => reserveForm(),
   csv: () => { const y = month.slice(0, 4); guard(api('GET', `export.csv?year=${y}`).then((t) => download(`gastos-${y}.csv`, 'text/csv;charset=utf-8', t))); },
   snooze: () => { localStorage.setItem('gastos-adiar', String(Date.now() + 7 * 864e5)); render(); },
   clear: () => { Object.assign(filter, { q: '', cat: '', kind: '' }); render(); },
@@ -1265,7 +1301,9 @@ $('#now').onclick = () => goMonth(isoMonth(new Date()));
 $('#help').innerHTML = `${ic('help')}<span class="wide-only">Como usar</span>`;
 $('#skip').onclick = (e) => { e.preventDefault(); $('#main').focus(); };
 // Ao voltar para a aba, mostra o que mudou em outra aba e atualiza o dia de hoje.
-addEventListener('visibilitychange', () => { if (!document.hidden && S && !$('#dialog').open) guard(load()); });
+addEventListener('visibilitychange', () => { if (!document.hidden && S && !$('#dialog').open) guard(load()); checkVersion(); });
+addEventListener('online', checkVersion);
+setInterval(checkVersion, 15 * 60000);
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 addEventListener('popstate', () => { readUrl(); $('#dialog').close(); guard(load()); });
 $('#prev').onclick = () => goMonth(`${Number(month.slice(0, 4)) - 1}${month.slice(4)}`);
@@ -1275,8 +1313,7 @@ addEventListener('resize', () => { if (!S) return; if (tab === 'resumo') drawYea
 async function start() {
   const explicit = location.hash.includes('/');
   await load();
-  // Só para quem está chegando: sem nada cadastrado e sem ter visto o guia.
-  if (!localStorage.getItem('gastos-boas-vindas') && ![S.accounts, S.cards, S.recurring, S.tx].some((x) => x.length)) tour();
+  openings();
   if (explicit || S.tx.length) return;
   const now = month;
   month = addMonths(now, 1); await load();
