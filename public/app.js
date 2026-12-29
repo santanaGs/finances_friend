@@ -161,7 +161,7 @@ async function confirmRestore(b) {
       await api('POST', 'restore', b);
       localStorage.setItem('gastos-sync', String(at || Date.now())); localStorage.removeItem('gastos-mudou');
       localStorage.setItem('gastos-copia', String(at || Date.now()));
-      if (SPLITS[b.split]) localStorage.setItem('gastos-divisao', b.split);
+      if (validSplit(b.split)) localStorage.setItem('gastos-divisao', b.split);
       // Mês vazio logo depois de restaurar parece erro: abre no seguinte se é lá que os dados começam.
       const next = addMonths(month, 1), has = (m) => b.tx.some((t) => t.month === m);
       if (!has(month) && has(next)) { month = next; writeUrl(); }
@@ -345,13 +345,13 @@ function privacyForm() {
 }
 function tourSteps(first) {
   const income = () => sum(S.tx.filter((t) => t.kind === 'entrada')) || salaryOf()?.amount || 0;
-  const values = (v) => `<dl class="split-mini">${Object.keys(GROUPS).map((k, i) => `<div><dt>${GROUPS[k][1]}</dt><dd>${money(Math.round(v * SPLITS[splitName()][i] / 100))}</dd></div>`).join('')}</dl>`;
+  const values = (v) => !splitParts() ? '' : `<dl class="split-mini">${Object.keys(GROUPS).map((k, i) => `<div><dt>${GROUPS[k][1]}</dt><dd>${money(Math.round(v * splitParts()[i] / 100))}</dd></div>`).join('')}</dl>`;
   const privacy = { title: PRIVATE, body: privacyBody };
-  const rule = { title: 'Como você quer dividir seu dinheiro?', body: () => `<p class="muted">Você pode mudar quando quiser.</p>${ruleCards(splitName())}`, next: async (f) => { localStorage.setItem('gastos-divisao', f.split); render(); } };
+  const rule = { title: 'Como você quer dividir seu dinheiro?', body: () => `<p class="muted">Você pode mudar quando quiser.</p>${ruleCards(splitName())}`, next: async (f) => { saveSplit(f); render(); } };
   const salary = { title: 'Qual é o seu salário?', body: () => `<p class="muted">Fica só neste aparelho. Nós não vemos este valor.</p><div class="fields">${salaryFields(salaryOf())}</div><div class="demo" aria-live="polite"></div>`, later: true,
     ready: (form) => {
       salaryDay(form);
-      const show = () => { $('.demo', form).innerHTML = values(parseMoney(form.amount.value) || 0); };
+      const show = () => { $('.demo', form).innerHTML = values(parseMoney(form.amount.value) || 0); $('.demo', form).hidden = !splitParts(); };
       show(); form.amount.addEventListener('input', show);
     },
     next: async (f) => { await saveSalary(f, salaryOf()); await load(); } };
@@ -362,8 +362,8 @@ function tourSteps(first) {
       point('shield', 'Limpar o navegador apaga tudo', 'Em Planejamento, toque em Baixar cópia de vez em quando. Ela também leva seus dados para outro aparelho.'),
       point('chart', 'Onde ver o resto', 'No celular, Análise abre pelo Resumo, Parcelas por Contas e Dicas por Planejar.')) },
   ];
-  const ready = { title: () => (income() ? 'Pronto, você já tem uma base' : 'Tudo pronto'), body: () => `${income() ? `<p>Pela regra ${splitName()}, por mês:</p><div class="demo">${values(income())}</div>` : '<p>Quando cadastrar seu salário, você verá aqui quanto vai para cada parte.</p>'}${points(
-      point('plus', 'Lance seus gastos', 'Toque no botão +. O sistema avisa se passar do limite.'),
+  const ready = { title: () => (income() ? 'Pronto, você já tem uma base' : 'Tudo pronto'), body: () => `${!splitParts() ? '<p>Você escolheu acompanhar sem limites. Dá para mudar em Planejamento.</p>' : income() ? `<p>Pela divisão ${splitName()}, por mês:</p><div class="demo">${values(income())}</div>` : '<p>Quando cadastrar seu salário, você verá aqui quanto vai para cada parte.</p>'}${points(
+      point('plus', 'Lance seus gastos', splitParts() ? 'Toque no botão +. O sistema avisa se passar do limite.' : 'Toque no botão +. Você vê na hora quanto ainda sobra.'),
       point('help', 'Ficou com dúvida?', 'Toque em Como usar, no alto da tela.'))}` };
   const welcome = { title: 'Saiba quanto sobra no fim do mês', body: () => `<p>Em dois passos você já tem uma base:</p>${points(
       point('pie', 'Escolha como dividir seu dinheiro', 'Entre o essencial, o pessoal e o que vai guardar.'),
@@ -417,8 +417,8 @@ const skipped = () => { try { return JSON.parse(localStorage.getItem('gastos-pul
 const salaryOf = () => S.recurring.find((r) => r.kind === 'entrada');
 // Ordem de quem está começando: a regra e o salário já dão uma base; contas e cartões vêm depois.
 const setupSteps = () => [
-  [localStorage.getItem('gastos-divisao') || S.recurring.length, 'rule', 'Escolha como dividir seu dinheiro', 'Você pode mudar quando quiser.', 'Escolher regra'],
-  [salaryOf(), 'salary', 'Cadastre seu salário', 'Com ele, o sistema calcula seus limites do mês.', 'Cadastrar salário'],
+  [localStorage.getItem('gastos-divisao') || S.recurring.length, 'rule', 'Escolha como dividir seu dinheiro', 'Você pode mudar quando quiser.', 'Escolher divisão'],
+  [salaryOf(), 'salary', 'Cadastre seu salário', splitParts() ? 'Com ele, o sistema calcula seus limites do mês.' : 'Com ele, você vê quanto sobra no mês.', 'Cadastrar salário'],
   [S.accounts.length, 'account', 'Cadastre suas contas', 'Cada banco, com o saldo de hoje.', 'Nova conta'],
   [S.cards.length, 'card', 'Cadastre seus cartões de crédito', 'Cada compra vai para a fatura certa.', 'Novo cartão'],
   [S.recurring.some((r) => r.kind === 'gasto'), 'recurring', 'Cadastre as contas que se repetem', 'Aluguel, internet, assinaturas.', 'Novo fixo'],
@@ -677,23 +677,27 @@ const groupOf = (c) => c?.bucket || GROUP_OF[c?.name] || 'pessoal';
 // O tipo escolhido no próprio lançamento ou fixo vem antes do tipo da categoria.
 const groupOfTx = (t) => t.bucket || groupOf(S.categories.find((c) => c.id === t.category_id));
 const SPLITS = { '50-30-20': [50, 30, 20], '60-30-10': [60, 30, 10] };
-const splitName = () => (SPLITS[localStorage.getItem('gastos-divisao')] ? localStorage.getItem('gastos-divisao') : '50-30-20');
+// Guardada como "50-30-20", com qualquer trio que some 100, ou "nenhum" para usar sem limites.
+const validSplit = (k) => k === 'nenhum' || (/^\d{1,3}-\d{1,3}-\d{1,3}$/.test(k) && k.split('-').reduce((a, v) => a + Number(v), 0) === 100);
+const splitName = () => { const k = localStorage.getItem('gastos-divisao'); return validSplit(k) ? k : '50-30-20'; };
+const splitParts = () => (splitName() === 'nenhum' ? null : splitName().split('-').map(Number));
 function division() {
   const income = sum(S.tx.filter((t) => t.kind === 'entrada')), out = S.tx.filter((t) => t.kind === 'gasto');
   const rows = Object.keys(GROUPS).map((k, i) => {
-    const goal = SPLITS[splitName()][i];
+    const goal = splitParts()?.[i] ?? 0;
     return { k, goal, value: sum(out.filter((t) => groupOfTx(t) === k)), target: Math.round(income * goal / 100) };
   });
   return { income, rows, left: income - sum(out), parcels: sum(out.filter((t) => t.parcels)) };
 }
 // Meses do ano aberto em que um grupo com limite passou dele. Guardar não tem limite: quanto mais, melhor.
 function overLimits(s) {
-  const group = new Map(s.categories.map((c) => [c.id, groupOf(c)])), out = new Map();
+  const group = new Map(s.categories.map((c) => [c.id, groupOf(c)])), out = new Map(), parts = splitParts();
+  if (!parts) return out;
   for (const m of s.months) {
     if (!m.entrada) continue;
     ['essencial', 'pessoal'].forEach((g, i) => {
       const spent = s.byGroup.filter((r) => r.month === m.month && (r.bucket || group.get(r.category_id) || 'pessoal') === g).reduce((a, r) => a + r.total, 0);
-      const over = spent - Math.round(m.entrada * SPLITS[splitName()][i] / 100);
+      const over = spent - Math.round(m.entrada * parts[i] / 100);
       if (over > 0) out.set(`${m.month} ${g}`, over);
     });
   }
@@ -714,7 +718,7 @@ function splitInfo(r, left) {
   if (r.k === 'guardar') return gap <= 0 ? 'Você passou do mínimo. Quanto mais guardar, melhor' : `Faltam ${money(gap)} para o mínimo${left > 0 ? `. Ainda sobram ${money(left)} no mês` : ''}`;
   return gap < 0 ? `Passou ${money(-gap)} do limite` : `Restam ${money(gap)}`;
 }
-const isOver = (r) => r.k !== 'guardar' && r.value > r.target;
+const isOver = (r) => !!splitParts() && r.k !== 'guardar' && r.value > r.target;
 const splitBar = (r, max) => `<span class="bullet ${isOver(r) ? 'bad' : ''}"><u style="width:${r.target / max * 100}%"></u><i style="width:${r.value / max * 100}%"></i><s style="left:${r.target / max * 100}%"></s></span>`;
 const splitNote = (r, left) => `<span class="${isOver(r) ? 'late' : r.k === 'guardar' && r.value >= r.target ? 'free' : 'muted'}">${splitInfo(r, left)}</span>`;
 function splitAlert(rows) {
@@ -722,23 +726,23 @@ function splitAlert(rows) {
   return over.length ? `<p class="alert">${ic('alert')}<span>${over.map((r, i) => `${i ? 'os' : 'Os'} ${groupText[r.k]} passaram <b>${money(r.value - r.target)}</b> do limite`).join(' e ')}.</span></p>` : '';
 }
 function splitRow(r, income, left, max) {
+  if (!splitParts()) return `<li><div class="grow"><span class="row"><b>${GROUPS[r.k][1]}</b><b class="num">${money(r.value)}</b></span><span class="muted small">${GROUPS[r.k][3]}</span><span class="bullet">${r.value ? `<i style="width:${r.value / max * 100}%"></i>` : ''}</span><span class="muted small">${r.value ? share(r.value, income) : '0%'} do que entra</span></div></li>`;
   return `<li><div class="grow"><span class="row"><b>${GROUPS[r.k][1]}</b><b class="num">${money(r.value)}</b></span><span class="muted small">${GROUPS[r.k][3]}</span>
     ${splitBar(r, max)}<span class="row small">${splitNote(r, left)}<span class="muted num">${r.k === 'guardar' ? 'Mínimo' : 'Limite'} de ${r.goal}%, ${money(r.target)}</span></span></div></li>`;
 }
 function divisionPanel() {
-  const { income, rows, left } = division(), name = splitName();
-  const pick = `<select id="split" aria-label="Regra">${option('50-30-20', '50-30-20, a mais usada', name === '50-30-20')}${option('60-30-10', '60-30-10, para começar', name === '60-30-10')}</select>`;
-  const head = `<div class="head"><div><h2>Limites do seu salário</h2><p class="muted small">${income ? `Sobre ${money(income)} que entram em ${mName(month)}` : 'Quanto vai para cada parte'}</p></div>${pick}</div>`;
-  if (!income) return `<section class="panel">${head}<div class="empty">Cadastre seu salário, já com os descontos, para ver quanto isso dá em reais e receber um aviso quando passar do limite.<br><button data-act="salary">Cadastrar salário</button></div></section>`;
-  const max = Math.max(...rows.flatMap((r) => [r.value, r.target]));
+  const { income, rows, left } = division(), parts = splitParts();
+  const head = `<div class="head"><div><h2>${parts ? 'Limites do seu salário' : 'Para onde vai seu salário'}</h2><p class="muted small">${parts ? `Divisão ${splitName()}` : 'Sem divisão'}${income ? `, sobre ${money(income)} que entram em ${mName(month)}` : ''}</p></div><button data-act="rule">${parts ? 'Mudar divisão' : 'Escolher divisão'}</button></div>`;
+  if (!income) return `<section class="panel">${head}<div class="empty">Cadastre seu salário, já com os descontos, ${parts ? 'para ver quanto isso dá em reais e receber um aviso quando passar do limite' : 'para ver quanto dele vai para cada parte'}.<br><button data-act="salary">Cadastrar salário</button></div></section>`;
+  const max = Math.max(...rows.flatMap((r) => [r.value, r.target]), 1);
   return `<section class="panel">${head}${splitAlert(rows)}<ul class="split-list">${rows.map((r) => splitRow(r, income, left, max)).join('')}</ul>
     <p class="muted small">Categoria no grupo errado? Clique nela, em Limites por categoria, e mude.</p></section>`;
 }
 // Resumo: quanto cada parte vale em reais e quanto já foi usado.
 function divisionCard() {
   const { income, rows } = division();
-  if (!income) return '';
-  return `<section class="panel"><div class="head"><h2>Limites do seu salário</h2><button class="link" data-tab="planejar" aria-label="Ver limites, regra ${splitName()}">Regra ${splitName()}</button></div>${splitAlert(rows)}
+  if (!income || !splitParts()) return '';
+  return `<section class="panel"><div class="head"><h2>Limites do seu salário</h2><button class="link" data-tab="planejar" aria-label="Ver limites, divisão ${splitName()}">${splitName()}</button></div>${splitAlert(rows)}
     <ul class="split-cards">${rows.map((r) => `<li><span class="muted">${GROUPS[r.k][1]}, ${r.k === 'guardar' ? 'mínimo de' : 'até'} ${r.goal}%</span><b>${money(r.target)}</b>${splitBar(r, Math.max(r.value, r.target, 1))}<span class="small ${isOver(r) ? 'late' : r.k === 'guardar' && r.value >= r.target ? 'free' : 'muted'}">${r.k === 'guardar' ? 'Guardado' : 'Usado'}: ${money(r.value)}</span></li>`).join('')}</ul></section>`;
 }
 
@@ -1133,9 +1137,25 @@ function recurringForm(r) {
 // ---------- regra e salário ----------
 const RULE_TEXT = { '50-30-20': 'A mais usada', '60-30-10': 'Mais leve, para começar' };
 const splitStrip = (parts) => `<span class="strip3" aria-hidden="true">${parts.map((p, i) => `<i style="flex:${p};--c:var(--k${i + 1})"></i>`).join('')}</span>`;
-const ruleCards = (on) => `<div class="rules" role="radiogroup" aria-label="Regra">${Object.entries(SPLITS).map(([k, p]) => `<label><input type="radio" name="split" value="${k}" ${k === on ? 'checked' : ''}><span class="grow"><span class="row"><b>${k}</b><span class="muted small">${RULE_TEXT[k]}</span></span>${splitStrip(p)}<span class="muted small">${p[0]}% essenciais, ${p[1]}% pessoais, ${p[2]}% guardar</span></span></label>`).join('')}</div>`;
+const ruleCard = (k, on, title, tag, rest) => `<label><input type="radio" name="split" value="${k}" ${on ? 'checked' : ''}><span class="grow"><span class="row"><b>${title}</b><span class="muted small">${tag}</span></span>${rest}</span></label>`;
+const ruleCards = (on) => `<div class="rules" role="radiogroup" aria-label="Divisão">${Object.entries(SPLITS).map(([k, p]) => ruleCard(k, k === on, k, RULE_TEXT[k], `${splitStrip(p)}<span class="muted small">${p[0]}% essenciais, ${p[1]}% pessoais, ${p[2]}% guardar</span>`)).join('')}${ownRule(on)}${ruleCard('nenhum', on === 'nenhum', 'Nenhum', 'Sem limites', '<span class="muted small">Só acompanhe seus gastos, sem aviso de limite.</span>')}</div>`;
+function ownRule(on) {
+  const mine = on !== 'nenhum' && !SPLITS[on], parts = mine ? on.split('-') : [50, 30, 20];
+  const part = (i, label) => field(`${label} (%)`, input(`p${i}`, parts[i], `type="number" inputmode="numeric" min="0" max="100" data-part ${req('Informe.')}`));
+  return `<div class="own">${ruleCard('outra', mine, 'Personalizado', 'Do seu jeito', '<span class="muted small">Você escolhe quanto vai para cada parte.</span>')}<div class="own-parts" ${mine ? '' : 'hidden'}>${part(0, 'Essenciais')}${part(1, 'Pessoais')}${part(2, 'Guardar')}<p class="small muted" aria-live="polite">Soma 100%. Está certo.</p></div></div>`;
+}
+function ownSum(box) {
+  const total = [...box.querySelectorAll('[data-part]')].reduce((a, x) => a + (Number(x.value) || 0), 0), p = $('[aria-live]', box);
+  p.textContent = total === 100 ? 'Soma 100%. Está certo.' : `Soma ${total}%. ${total < 100 ? `Faltam ${100 - total}%` : `Passou ${total - 100}%`}.`;
+  p.className = `small ${total === 100 ? 'muted' : 'late'}`;
+}
+function saveSplit(f) {
+  const k = f.split === 'outra' ? [f.p0, f.p1, f.p2].map(Number).join('-') : f.split;
+  if (!validSplit(k)) throw new Error('As três partes precisam somar 100%.');
+  localStorage.setItem('gastos-divisao', k);
+}
 function ruleForm() {
-  openForm({ title: 'Como dividir seu dinheiro', done: 'Regra escolhida.', body: `<div class="wide">${ruleCards(splitName())}</div>`, save: async (f) => { localStorage.setItem('gastos-divisao', f.split); } });
+  openForm({ title: 'Como dividir seu dinheiro', done: 'Divisão salva.', body: `<div class="wide">${ruleCards(splitName())}</div>`, save: async (f) => saveSplit(f) });
 }
 const salaryFields = (r) => field('Quanto você recebe por mês, já com os descontos (R$)', amount(r?.amount), 'wide')
   + field('Quando cai', `<select name="rule">${option('util', 'Dia útil', !r || !!r.business_day)}${option('fixo', 'Dia fixo do mês', !!r && !r.business_day)}</select>`)
@@ -1304,9 +1324,10 @@ document.addEventListener('click', (e) => {
   else if (d.editCategory) categoryForm(find('categories', d.editCategory));
   else if (d.editGoal) goalForm(find('goals', d.editGoal));
 });
+document.addEventListener('input', (e) => { if ('part' in e.target.dataset) ownSum(e.target.closest('.own-parts')); });
 document.addEventListener('change', (e) => {
   const t = e.target;
-  if (t.id === 'split') { localStorage.setItem('gastos-divisao', t.value); render(); $('#split')?.focus(); }
+  if (t.name === 'split') { const own = $('.own-parts', t.form); own.hidden = t.value !== 'outra'; if (!own.hidden) own.scrollIntoView({ block: 'nearest' }); }
   if (t.id === 'pfilter') { planFilter = t.value; render(); $('#pfilter')?.focus(); }
   if (t.id === 'fkind') { filter.kind = t.value; drawTx(); }
   if (t.id === 'fcat') { filter.cat = t.value; drawTx(); }
