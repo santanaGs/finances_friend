@@ -453,9 +453,8 @@ function goalInfo(g) {
   if (!rest) return g.reserve_months ? 'Reserva completa' : 'Meta alcançada';
   let info = `Faltam ${money(rest)}`;
   if (g.deadline) {
-    const now = S.today.slice(0, 7);
-    const n = (Number(g.deadline.slice(0, 4)) - Number(now.slice(0, 4))) * 12 + Number(g.deadline.slice(5)) - Number(now.slice(5)) + 1;
-    info += n > 0 ? `. Guarde ${money(Math.ceil(rest / n))} por mês até ${mYear(g.deadline)}` : `. O prazo era ${mYear(g.deadline)}`;
+    const { need } = goalPace(g);
+    info += need !== null ? `. Guarde ${money(need)} por mês até ${mYear(g.deadline)}` : `. O prazo era ${mYear(g.deadline)}`;
   }
   return info;
 }
@@ -544,6 +543,7 @@ const views = {
 
   dicas() {
     return `${tipsPanel()}
+    <section class="panel next"><div class="grow"><h2>Onde economizar</h2><p class="muted">Sugestões com os seus números, para chegar ao seu objetivo.</p></div><button data-act="savings">Ver sugestões</button></section>
     <div class="links">${LINKS.map(([title, items]) => `<section class="panel"><h2>${title}</h2><ul>${items.map(([t, from, info, url]) => `<li><a href="${url}" target="_blank" rel="noopener noreferrer"><b>${t}${ic('out')}</b><span class="small">${from}</span><span class="muted">${info}</span></a></li>`).join('')}</ul></section>`).join('')}</div>
     <p class="muted small">Os links abrem em outra aba e levam a sites de terceiros. Este sistema não tem ligação com eles. As dicas são regras gerais de educação financeira, não uma recomendação para o seu caso.</p>`;
   },
@@ -643,6 +643,7 @@ const views = {
     <section class="panel"><div class="head"><div><h2>Metas</h2></div><button data-act="goal">${ic('plus')}Nova meta</button></div>
       ${goals.length ? `<ul class="steps">${goals.map((x) => `<li><div class="grow"><div class="head" style="margin:0"><button class="link" style="margin-left:-10px" data-edit-goal="${x.id}" aria-label="Editar ${esc(x.name)}">${esc(x.name)}</button><span>${money(x.saved)} de ${money(x.target)}</span></div>${progress(x)}<div class="head" style="margin:4px 0 0"><span class="muted small">${goalInfo(x)}</span><button data-move="${x.id}">Guardar ou retirar</button></div></div></li>`).join('')}</ul>` : '<p class="empty">Uma viagem, um curso, a troca do celular. Defina o valor e o prazo, e veja quanto guardar por mês.</p>'}
     </section>
+    ${savings()}
     <div class="cols"><section class="panel"><div class="head"><div><h2>Limites por categoria</h2><p class="muted small">${total ? `Seus limites somam ${money(total)} por mês.` : 'Clique em uma categoria para definir quanto quer gastar por mês.'} Valores de ${mName(month)}.</p></div><button data-act="category">${ic('plus')}Nova categoria</button></div>${cats('gasto')}</section>
       <div class="stack"><section class="panel"><div class="head"><h2>Categorias de entrada</h2></div>${cats('entrada')}</section>
       <section class="panel narrow-only"><div class="head"><h2>Aparência</h2></div>${themePick('tema-painel')}<p class="muted small" style="margin-top:10px">No automático, acompanha o seu aparelho.</p></section>
@@ -804,6 +805,59 @@ function closingNote() {
   return `<section class="panel next"><div class="grow"><h2>${name[0].toUpperCase() + name.slice(1)} terminou</h2><p class="muted">Veja quanto sobrou e o que mudou.</p></div><div class="actions"><button class="link" data-act="skipClosing" data-closed="${last}">Agora não</button><button class="primary" data-act="closing" data-closed="${last}">Ver fechamento</button></div></section>`;
 }
 const closingBar = () => (month < S.today.slice(0, 7) ? `<section class="panel next"><div class="grow"><h2>Fechamento de ${mName(month)}</h2><p class="muted">Quanto sobrou e o que mudou no mês.</p></div><button data-act="closing" data-closed="${month}">Ver fechamento</button></section>` : '');
+
+// ---------- onde economizar ----------
+// Quanto falta e em quantos meses, contando o atual; n é nulo sem prazo.
+function goalPace(g) {
+  const now = S.today.slice(0, 7), rest = Math.max(0, g.target - g.saved);
+  const n = g.deadline ? (Number(g.deadline.slice(0, 4)) - Number(now.slice(0, 4))) * 12 + Number(g.deadline.slice(5)) - Number(now.slice(5)) + 1 : null;
+  return { rest, n, need: n > 0 ? Math.ceil(rest / n) : null };
+}
+// De onde pode sair dinheiro no mês aberto. Só entram gastos pessoais; parcelas já compradas não são corte.
+function cuts() {
+  const now = S.today.slice(0, 7), mine = S.tx.filter((t) => t.kind === 'gasto' && groupOfTx(t) === 'pessoal'), loose = new Map(), total = new Map(), out = [];
+  for (const t of mine) {
+    total.set(t.category_id, (total.get(t.category_id) || 0) + t.amount);
+    if (!t.parcels && !t.recurring_id) loose.set(t.category_id, (loose.get(t.category_id) || 0) + t.amount);
+  }
+  // Meses do ano aberto, já terminados e com gastos, para saber o costume.
+  const past = S.months.filter((m) => m.month < month && m.month < now && m.gasto).map((m) => m.month);
+  const usual = (id) => S.byGroup.filter((r) => past.includes(r.month) && r.category_id === id && (r.bucket || groupOf(S.categories.find((c) => c.id === id))) === 'pessoal').reduce((a, r) => a + r.total, 0) / past.length;
+  const above = past.length < 2 ? undefined : [...loose].filter(([id]) => usual(id) > 0).map(([id, v]) => [id, Math.min(v, Math.round(total.get(id) - usual(id)))]).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1])[0];
+  if (above) out.push({ gain: above[1], icon: 'chart', title: `${esc(catName(above[0]))}: volte ao seu costume`, info: `Está ${money(above[1])} acima da sua média.` });
+  const big = [...loose].filter(([id]) => id !== above?.[0]).sort((a, b) => b[1] - a[1])[0], ten = big ? Math.round(big[1] / 10) : 0;
+  if (ten) out.push({ gain: ten, icon: 'tag', title: `${esc(catName(big[0]))}: gaste 10% menos`, info: `Foram ${money(big[1])} em ${mName(month)}. Reduzir 10% libera ${money(ten)} por mês.` });
+  const ends = new Map(), limit = addMonths(now, 6);
+  for (const i of S.installments) if (i.kind === 'gasto' && i.n && i.end >= now && i.end <= limit) ends.set(i.end, [...(ends.get(i.end) || []), i]);
+  const end = [...ends].sort((a, b) => sum(b[1]) - sum(a[1]))[0];
+  if (end) out.push({ gain: 0, icon: 'layers', title: `${money(sum(end[1]))} por mês livres a partir de ${mName(addMonths(end[0], 1))}`, info: `${end[1].length === 1 ? `É quando termina ${esc(end[1][0].description)}` : `É quando terminam ${end[1].length} compras parceladas`}. Direcione esse valor para a meta antes de assumir outra parcela.` });
+  const fixed = S.recurring.filter((r) => r.kind === 'gasto' && groupOfTx(r) === 'pessoal' && r.start_month <= month && (!r.end_month || r.end_month >= month)), cost = sum(fixed);
+  if (cost) out.push({ gain: 0, icon: 'repeat', title: `Revise ${fixed.length === 1 ? 'seu gasto fixo pessoal' : `seus ${fixed.length} gastos fixos pessoais`}`, info: `${fixed.length === 1 ? 'Custa' : 'Custam'} ${money(cost)} por mês, ${money(cost * 12)} por ano. Cancele o que você não usa.` });
+  return out.slice(0, 3);
+}
+const inMonths = (n) => (n > 600 ? 'mais de 50 anos' : n === 1 ? '1 mês' : `${n} meses`);
+function savings() {
+  const wrap = (info, body, act = '') => `<section class="panel" id="savings"><div class="head"><div><h2>Onde economizar</h2><p class="muted small">${info}</p></div>${act}</div>${body}</section>`;
+  const g = objective(), { income, rows, left } = division(), saved = rows[2].value;
+  if (!g) return wrap('Sugestões com os seus números, para chegar ao seu objetivo.', S.goals.length ? '<p class="empty">Suas metas estão completas. Crie outra para receber novas sugestões.</p>' : `<div class="empty">Crie uma meta ou planeje sua reserva para ver quanto falta por mês e de onde pode sair.<br><button data-act="goal">${ic('plus')}Nova meta</button></div>`);
+  const { rest, n, need } = goalPace(g), name = esc(g.name), edit = `<button data-edit-goal="${g.id}">${g.reserve_months ? 'Editar plano' : 'Editar meta'}</button>`;
+  if (!income) return wrap(`Para ${name}.`, `<div class="empty">Nenhuma entrada em ${mName(month)}. Cadastre seu salário para calcular quanto dá para guardar.<br><button data-act="salary">Cadastrar salário</button></div>`);
+  const tips = cuts(), gain = tips.reduce((a, t) => a + t.gain, 0), extra = Math.max(0, left), gap = need === null ? 0 : Math.max(0, need - saved);
+  const facts = need === null
+    ? [['Falta juntar', money(rest)], ['Você guarda por mês', money(saved)], ['Completa em', saved ? inMonths(Math.ceil(rest / saved)) : 'Sem previsão']]
+    : [['Precisa guardar por mês', money(need)], ['Você já guarda', money(saved)], ['Falta por mês', money(gap)]];
+  const all = saved + extra + gain;
+  let end;
+  if (n !== null && n <= 0) end = `O prazo era ${mYear(g.deadline)}. Escolha um novo para calcular quanto guardar por mês.`;
+  else if (need === null) end = gain ? `Com ${tips.filter((t) => t.gain).length === 1 ? 'essa redução' : 'essas reduções'}, você guardaria ${money(saved + gain)} por mês${Math.ceil(rest / (saved + gain)) < Math.ceil(rest / saved) ? ` e chegaria ao objetivo em ${inMonths(Math.ceil(rest / (saved + gain)))}` : `, ou ${money(gain * 12)} a mais em um ano`}.` : '';
+  else if (!gap) end = 'Você já guarda o que precisa. O que economizar a mais adianta o prazo.';
+  else if (extra >= gap) end = `A sobra de ${mName(month)}, de ${money(extra)}, já cobre o que falta. Separe esse valor assim que receber.`;
+  else if (all >= need) end = `${extra ? `Juntando a sobra de ${money(extra)} e as reduções` : 'Com as reduções'}, você cobre o que falta.`;
+  else end = `${extra || gain ? `${[extra ? `a sobra de ${money(extra)}` : '', gain ? `as reduções de ${money(gain)}` : ''].filter(Boolean).join(' e ').replace(/^a/, 'A')} ${extra && gain ? 'cobrem' : extra ? 'cobre' : 'cobrem'} ${money(extra + gain)}, e ainda faltam ${money(gap - extra - gain)} por mês. ` : ''}${all ? `Guardando ${money(all)} por mês, você chega ao objetivo em ${inMonths(Math.ceil(rest / all))}. Vale aumentar o prazo em vez de apertar o essencial.` : 'Vale aumentar o prazo em vez de apertar o essencial.'}`;
+  return wrap(`Para ${name}, com os números de ${mName(month)}.`, `<dl class="parts" style="margin-bottom:20px">${facts.map(([k, v]) => `<div><dt class="plain">${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
+    ${tips.length ? points(...tips.map((t) => point(t.icon, t.title, t.info))) : '<p class="muted">Nenhum gasto pessoal para reduzir neste mês.</p>'}
+    ${end ? `<p style="margin-top:16px;font-weight:500">${end}</p>` : ''}<p class="muted small" style="margin-top:8px">Nenhuma sugestão corta o que é essencial. São contas com os seus números, não uma recomendação de investimento.</p>`, edit);
+}
 
 // ---------- dicas ----------
 // Endereços conferidos em dezembro de 2026.
@@ -1398,6 +1452,7 @@ const ACTS = {
   snooze: () => { localStorage.setItem('gastos-adiar', String(Date.now() + 7 * 864e5)); render(); },
   clear: () => { Object.assign(filter, { q: '', cat: '', kind: '' }); render(); },
   skipStep: () => { localStorage.setItem('gastos-pulei', JSON.stringify([...skipped(), nextStep()[1]])); render(); },
+  savings: () => { goTab('planejar'); $('#savings').scrollIntoView({ block: 'start' }); },
   closing: (d) => guard(closingForm(d.closed)), skipClosing: (d) => { localStorage.setItem('gastos-fechou', d.closed); render(); },
   keepLeft: (d) => { $('#dialog').close(); moveForm(S.goals.find((g) => g.id === Number(d.goal)), Number(d.cents)); },
   rule: () => ruleForm(), salary: () => salaryForm(),
