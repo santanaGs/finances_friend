@@ -3,6 +3,9 @@
 // quem estiver com o site aberto recebe o aviso para atualizar e, depois, vê a lista uma vez.
 // O quarto campo de um item, opcional, põe um botão que leva à tela (veja NEWS_GO em app.js).
 const NEWS = [
+  { v: 11, date: '29 de dezembro de 2026', items: [
+    ['bulb', 'Dicas na Simulação', 'Se a compra apertar o mês, veja para qual mês deixar ou em quantas vezes parcelar.', 'simular'],
+  ] },
   { v: 10, date: '29 de dezembro de 2026', items: [
     ['calc', 'Simule uma compra', 'Veja como ficam os próximos meses e os seus limites antes de comprar, à vista ou parcelado. Fica no menu, em Simulação.', 'simular'],
   ] },
