@@ -336,3 +336,9 @@ form.tour { display: block; } form.tour > header { margin: -8px 0 16px; gap: 24p
   .actions .primary { flex: 1; }
 }
 @media (min-width: 561px) { .filters .link { display: none; } }
+
+/* Dívidas */
+.debt h2 { display: flex; align-items: center; gap: 12px; } .debt .stat b { font-size: var(--t24); } .debt .track { margin-top: 12px; } .debt .alert { margin-top: 12px; }
+#plan { align-items: end; } .order { font-size: var(--t14); font-weight: 500; } .order .seg { margin-top: 5px; } .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; padding-top: 8px; }
+#planout .alert { margin: 16px 0 0; } #planout .cap { margin: 20px 0 8px; } #planout .primary { width: 100%; margin: 20px 0 8px; } #planout .versus { margin-top: 16px; } .queue .grow > * { display: block; }
+@media (max-width: 860px) { #plan { grid-template-columns: minmax(0, 1fr); } #plan .seg label { padding: 8px 10px; } .pair { grid-template-columns: minmax(0, 1fr); } }

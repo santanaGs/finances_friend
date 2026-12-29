@@ -1,6 +1,6 @@
 # finances_friend
 
-Controle de gastos que roda inteiro no navegador: contas, cartões e faturas, compras parceladas, gastos fixos, análise por categoria, metas e reserva de emergência.
+Controle de gastos que roda inteiro no navegador: contas, cartões e faturas, compras parceladas, gastos fixos, análise por categoria, metas, reserva de emergência e plano para sair das dívidas.
 
 ## Onde ficam os dados
 
@@ -27,6 +27,7 @@ Acrescente um item no começo de `public/news.js` com o próximo número. Quem e
 ## Arquivos
 
 - `public/db.js`: banco e regras (faturas, parcelas, fixos, dias úteis).
+- `public/dividas.js`: contas das dívidas (saldo, juros e ordem para quitar).
 - `public/app.js`: telas.
 - `public/cofre.js`: senha da cópia dos dados.
 - `public/news.js`: novidades de cada versão.

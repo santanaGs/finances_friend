@@ -3,6 +3,9 @@
 // quem estiver com o site aberto recebe o aviso para atualizar e, depois, vê a lista uma vez.
 // O quarto campo de um item, opcional, põe um botão que leva à tela (veja NEWS_GO em app.js).
 const NEWS = [
+  { v: 14, date: '29 de dezembro de 2026', items: [
+    ['percent', 'Plano para sair das dívidas', 'Veja qual pagar primeiro, quanto custam os juros e quando termina. Fica no menu, em Dívidas.', 'dividas'],
+  ] },
   { v: 13, date: '29 de dezembro de 2026', items: [
     ['bolt', 'Abre rápido com sinal fraco', 'Se a internet demorar, o site abre com o que já está no aparelho.'],
     ['layers', 'Parcelas pagas ficam no histórico', 'Ao excluir as próximas parcelas de uma compra, as que você já pagou não são mais apagadas.'],

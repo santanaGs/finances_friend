@@ -2,6 +2,7 @@
 // Valores em centavos. O registro guardado tem o mesmo formato do arquivo de cópia de segurança.
 const Banco = (() => {
   class Bad extends Error {}
+  const Calc = typeof Dividas === 'undefined' ? require('./dividas.js') : Dividas;
   const need = (ok, msg) => { if (!ok) throw new Bad(msg); };
 
   // ---------- datas ----------
@@ -66,7 +67,10 @@ const Banco = (() => {
     tx: { id, kind, description: str, amount: int(1), date: isDate, category_id: opt(id), method: str, paid: int(0, 1), group_id: opt((v) => str(v) && /^[\w-]+$/.test(v)), parcel: opt(int(1)), parcels: opt(int(1)), recurring_id: opt(id), recurring_month: opt(isMonth), account_id: opt(id), card_id: opt(id), month: isMonth, bucket: opt((v) => ['essencial', 'pessoal', 'guardar'].includes(v)) },
     recurring_gen: { recurring_id: id, month: isMonth },
     goals: { id, name: str, target: int(1), saved: int(0), deadline: opt(isMonth), reserve_months: opt(int(1, 24)), monthly_cost: opt(int(1)) },
+    debts: { id, name: filled, kind: (v) => ['rotativo', 'parcelado', 'simples'].includes(v), initial: int(1), balance: int(0), since: isMonth, settled: int(0), rate: int(0, 10000), recurring_id: opt(id) },
   };
+  // Dados guardados antes de existirem dívidas continuam valendo.
+  const upgrade = (d) => { if (d.debts === undefined) d.debts = []; return d; };
   const REFS = { category_id: 'categories', account_id: 'accounts', card_id: 'cards', recurring_id: 'recurring' };
 
   function empty() {
@@ -84,6 +88,7 @@ const Banco = (() => {
     need(b && b.app === 'gastos', 'Este arquivo não é um backup deste sistema.');
     // Cópias feitas antes de existirem contas e cartões continuam valendo.
     if (b.version === 1) b = { ...b, accounts: [], cards: [], tx: Array.isArray(b.tx) ? b.tx.map((t) => ({ ...t, month: String(t?.date).slice(0, 7) })) : null };
+    b = upgrade({ ...b });
     need(Object.keys(TABLES).every((t) => Array.isArray(b[t])), 'Este arquivo não é um backup deste sistema.');
     const out = { app: 'gastos', version: 2 };
     const ok = (v) => need(v, 'O backup tem dados inválidos. Nada foi alterado.');
@@ -101,6 +106,8 @@ const Banco = (() => {
       ok(out[t].every((r) => r[c] === null || ids.has(r[c])));
     }
     ok(new Set(out.categories.map((c) => `${c.kind} ${c.name}`)).size === out.categories.length);
+    const links = out.debts.filter((x) => x.recurring_id !== null).map((x) => x.recurring_id);
+    ok(new Set(links).size === links.length);
     ok(out.goals.filter((g) => g.reserve_months !== null).length <= 1);
     return out;
   }
@@ -117,7 +124,7 @@ const Banco = (() => {
     const col = Object.keys(REFS).find((c) => REFS[c] === table);
     if (!col) return;
     if (table === 'recurring') d.recurring_gen = d.recurring_gen.filter((g) => g.recurring_id !== id);
-    for (const t of ['cards', 'recurring', 'tx']) for (const r of d[t]) if (r[col] === id) r[col] = null;
+    for (const t of ['cards', 'recurring', 'tx', 'debts']) for (const r of d[t]) if (r[col] === id) r[col] = null;
   }
 
   // ---------- validação ----------
@@ -202,6 +209,34 @@ const Banco = (() => {
     d.recurring_gen = d.recurring_gen.filter((g) => g.recurring_id !== key || !months.has(g.month));
   }
 
+  // ---------- dívidas ----------
+  function paidBy(d, key) {
+    const m = new Map();
+    if (key !== null) for (const t of d.tx) if (t.recurring_id === key && t.kind === 'gasto' && t.paid) m.set(t.recurring_month, (m.get(t.recurring_month) || 0) + t.amount);
+    return [...m].map(([at, total]) => ({ month: at, total })).sort(by('month'));
+  }
+  const paidTotal = (d, key) => paidBy(d, key).reduce((a, p) => a + p.total, 0), thisMonth = () => today().slice(0, 7);
+  function debtFields(b) {
+    need(['rotativo', 'parcelado', 'simples'].includes(b.kind), 'Tipo de dívida inválido.');
+    need(int(0, 10000)(b.rate), 'Os juros precisam estar entre 0% e 100% ao mês.');
+    return { name: text(b.name, 'o nome da dívida', 40), kind: b.kind, balance: cents(b.balance, 'quanto você deve'), rate: b.rate };
+  }
+  // Usa um gasto fixo que já existe ou cria um para o pagamento.
+  function debtPayment(d, b, name, self = 0) {
+    if (b.fixed) return insert(d, 'recurring', recurringFields(d, { ...b.fixed, kind: 'gasto', description: name })).id;
+    if (b.recurring_id == null) return null;
+    const r = find(d, 'recurring', b.recurring_id);
+    need(r.kind === 'gasto', 'Escolha um gasto fixo, não uma entrada.');
+    need(!d.debts.some((x) => x.recurring_id === r.id && x.id !== self), 'Este gasto fixo já paga outra dívida.');
+    if (b.amount != null && cents(b.amount) !== r.amount) { r.amount = b.amount; clearPending(d, r.id); }
+    return r.id;
+  }
+  // Antes de excluir o fixo, a dívida guarda o saldo de hoje: os pagamentos feitos deixam de estar ligados a ela.
+  function releaseDebt(d, key) {
+    const x = d.debts.find((y) => y.recurring_id === key);
+    if (x) Object.assign(x, { balance: Calc.owed({ ...x, paid: paidBy(d, key) }, thisMonth()), since: thisMonth(), settled: 0, recurring_id: null });
+  }
+
   // Compras parceladas, cada uma com o cronograma completo. n e rest contam só o que está em aberto.
   function installments(d) {
     const groups = new Map();
@@ -269,6 +304,7 @@ const Banco = (() => {
       unassigned: d.tx.filter((t) => !t.paid && t.account_id === null && t.card_id === null).length,
       recurring: [...d.recurring].sort(by('kind', 'day', 'id')),
       goals: [...d.goals].sort(by('id')),
+      debts: [...d.debts].sort(by('id')).map((x) => ({ ...x, paid: paidBy(d, x.recurring_id) })),
     };
   }
 
@@ -331,7 +367,7 @@ const Banco = (() => {
     },
     'POST recurring': (d, _, b) => { insert(d, 'recurring', recurringFields(d, b)); },
     'PUT recurring': (d, key, b) => { Object.assign(find(d, 'recurring', key), recurringFields(d, b)); clearPending(d, key); },
-    'DELETE recurring': (d, key) => { find(d, 'recurring', key); clearPending(d, key); remove(d, 'recurring', key); },
+    'DELETE recurring': (d, key) => { find(d, 'recurring', key); releaseDebt(d, key); clearPending(d, key); remove(d, 'recurring', key); },
     'POST accounts': (d, _, b) => {
       const a = insert(d, 'accounts', { name: text(b.name, 'o nome', 40), opening: signed(b.balance) });
       if (!b.adopt) return;
@@ -378,6 +414,21 @@ const Banco = (() => {
       g.saved += b.delta;
     },
     'DELETE goals': (d, key) => remove(d, 'goals', key),
+    'POST debts': (d, _, b) => {
+      const f = debtFields(b), link = debtPayment(d, b, f.name);
+      insert(d, 'debts', { ...f, initial: f.balance, since: thisMonth(), settled: paidTotal(d, link), recurring_id: link });
+    },
+    // O saldo informado é o de agora: a conta recomeça a partir dele.
+    'PUT debts': (d, key, b) => {
+      const x = find(d, 'debts', key), f = debtFields(b), link = debtPayment(d, b, f.name, key);
+      Object.assign(x, f, { initial: Math.max(x.initial, f.balance), since: thisMonth(), settled: paidTotal(d, link), recurring_id: link });
+    },
+    // "fixed" encerra também o gasto fixo; o que já foi pago continua no histórico.
+    'DELETE debts': (d, key, b) => {
+      const link = find(d, 'debts', key).recurring_id;
+      remove(d, 'debts', key);
+      if (b.fixed && link !== null) { clearPending(d, link); remove(d, 'recurring', link); }
+    },
   };
 
   // Executa um pedido sobre os dados. Devolve { result, dirty, after }; em erro, quem chama descarta "d".
@@ -443,7 +494,7 @@ const Banco = (() => {
     }
     if (path === 'restore/undo') return change(({ anterior }, store) => { need(anterior, 'Não há cópia para desfazer.'); store.put(anterior, 'atual'); store.delete('anterior'); return { ok: true }; });
     const result = await change(({ atual }, store) => {
-      const d = atual || empty(), r = run(d, method, path, body);
+      const d = atual ? upgrade(atual) : empty(), r = run(d, method, path, body);
       if (r.dirty) store.put(d, 'atual');
       after = r.after;
       return r.result;

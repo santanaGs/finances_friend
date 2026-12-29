@@ -11,10 +11,11 @@ const dShort = (d) => `${d.slice(8)}/${d.slice(5, 7)}`;
 const METHODS = ['Pix', 'Crédito', 'Débito', 'Dinheiro', 'Boleto', 'Transferência'];
 const TABS = {
   resumo: ['Resumo', 'Resumo', 'chart'], lancamentos: ['Lançamentos', 'Lançamentos', 'list'], contas: ['Contas e cartões', 'Contas', 'wallet'], fixos: ['Fixos', 'Fixos', 'repeat'], planejar: ['Planejamento', 'Planejar', 'target'],
-  analise: ['Análise', 'Análise', 'pie'], simular: ['Simulação', 'Simulação', 'calc'], economizar: ['Onde economizar', 'Economizar', 'piggy'], parcelas: ['Parcelas', 'Parcelas', 'layers'], dicas: ['Dicas', 'Dicas', 'bulb'],
+  analise: ['Análise', 'Análise', 'pie'], simular: ['Simulação', 'Simulação', 'calc'], economizar: ['Onde economizar', 'Economizar', 'piggy'], parcelas: ['Parcelas', 'Parcelas', 'layers'], dividas: ['Dívidas', 'Dívidas', 'percent'], dicas: ['Dicas', 'Dicas', 'bulb'],
 };
 // Ícones de traço único, 24×24, sempre decorativos: o texto ao lado dá o significado.
 const ICONS = {
+  percent: 'M19 5L5 19M7 4.500a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5M17 14.500a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5',
   calc: 'M5 3h14v18H5zM8 7h8v3H8zM8.500 14h.01M12 14h.01M15.500 14h.01M8.500 17.500h.01M12 17.500h.01M15.500 17.500h.01',
   menu: 'M4 6h16M4 12h16M4 18h16',
   piggy: 'M4 12a6 6 0 0 1 6-6h4l3-2v4a6 6 0 0 1 2 3h2v4h-2a6 6 0 0 1-2 2v3h-3v-2h-4v2H7v-3a6 6 0 0 1-3-5zM10 9.500h3M16 11h.01',
@@ -233,7 +234,7 @@ function render() {
   $('#new').innerHTML = `${ic('plus')}<span>${tab === 'parcelas' ? 'Nova<span class="wide-only"> compra parcelada</span>' : 'Novo<span class="wide-only"> lançamento</span>'}</span>`;
   $('#new').setAttribute('aria-label', tab === 'parcelas' ? 'Nova compra parcelada' : 'Novo lançamento');
   document.title = `${TABS[tab][0]} · Meus gastos`;
-  $('#period').hidden = ['fixos', 'parcelas', 'dicas', 'simular'].includes(tab);
+  $('#period').hidden = ['fixos', 'parcelas', 'dividas', 'dicas', 'simular'].includes(tab);
   $('#mname').textContent = mYear(month);
   $('#year').textContent = month.slice(0, 4);
   $('#now').hidden = month === S.today.slice(0, 7);
@@ -246,6 +247,7 @@ function render() {
   if (tab === 'resumo') drawYear();
   if (tab === 'lancamentos') drawTx();
   if (tab === 'analise') { drawMap(); drawStack(); }
+  if (tab === 'dividas') drawPlan();
   if (tab === 'simular') drawSim(f?.form?.id === 'sim' && f.name);
   if (key) document.querySelector(key)?.focus({ preventScroll: true });
 }
@@ -312,6 +314,7 @@ const installPanel = () => (installed() ? '' : `<section class="panel wide-only"
 const newsPanel = () => `<section class="panel"><div class="head" style="margin:0"><div><h2>Novidades</h2><p class="muted small">Última versão: ${NEWS[0].date}</p></div><button data-act="news">Ver novidades</button></div></section>`;
 // Um item pode ter um botão que leva à tela: o quarto campo é o nome dele em NEWS_GO.
 const NEWS_GO = {
+  dividas: () => ({ label: 'Ver Dívidas', info: '', run: () => goTab('dividas') }),
   simular: () => ({ label: 'Simular uma compra', info: '', run: () => goTab('simular') }),
   economizar: () => ({ label: 'Ver sugestões', info: '', run: () => goTab('economizar') }),
   divisao: () => {
@@ -564,9 +567,12 @@ const views = {
 
   economizar: () => savings(),
 
+  dividas: () => debtsView(),
+
   dicas() {
     return `${tipsPanel()}
     <section class="panel next"><div class="grow"><h2>Onde economizar</h2><p class="muted">Sugestões com os seus números, para chegar ao seu objetivo.</p></div><button data-tab="economizar">Ver sugestões</button></section>
+    <section class="panel next"><div class="grow"><h2>Sair das dívidas</h2><p class="muted">Veja qual pagar primeiro e quando termina.</p></div><button data-tab="dividas">Montar meu plano</button></section>
     <div class="links">${LINKS.map(([title, items]) => `<section class="panel"><h2>${title}</h2><ul>${items.map(([t, from, info, url]) => `<li><a href="${url}" target="_blank" rel="noopener noreferrer"><b>${t}${ic('out')}</b><span class="small">${from}</span><span class="muted">${info}</span></a></li>`).join('')}</ul></section>`).join('')}</div>
     <p class="muted small">Os links abrem em outra aba e levam a sites de terceiros. Este sistema não tem ligação com eles. As dicas são regras gerais de educação financeira, não uma recomendação para o seu caso.</p>`;
   },
@@ -948,6 +954,167 @@ function showSim(form, e) {
     <button class="primary" data-act="simLaunch">Lançar esta compra</button>`;
 }
 
+// ---------- dívidas ----------
+const DEBT_KINDS = { rotativo: ['Cartão ou cheque especial', 'card'], parcelado: ['Empréstimo ou financiamento', 'bank'], simples: ['Conta atrasada ou dívida com alguém', 'list'] };
+const rateText = (r) => `${(r / 100).toLocaleString('pt-BR', { maximumFractionDigits: 2 })}% ao mês`;
+const parseRate = (s) => { const v = String(s).replace(/[%\s]/g, '').replace(',', '.'); return /^\d{1,3}(\.\d{1,2})?$/.test(v) && Number(v) <= 100 ? Math.round(Number(v) * 100) : NaN; };
+// O que foi digitado no plano, para continuar lá ao trocar de tela. Nada é salvo.
+const boost = { extra: '', order: 'juros' };
+const debtFixed = (d) => S.recurring.find((r) => r.id === d.recurring_id);
+function debts() {
+  const now = S.today.slice(0, 7);
+  return S.debts.map((d) => {
+    const r = debtFixed(d), on = r && (!r.end_month || r.end_month >= now), next = Dividas.nextMonth(d, r?.start_month || now, now);
+    return { ...d, fixed: r, balance: Dividas.owed(d, now), payment: on ? r.amount : 0, next };
+  });
+}
+// Diferença entre o que se paga e os juros: negativa quando a dívida cresce.
+const debtGain = (d) => d.payment - Dividas.interest(d.balance, d.rate);
+const endText = (end) => (end ? mYear(end) : 'Sem previsão');
+const spare = () => { const m = S.months.find((x) => x.month === month); return m?.entrada ? m.entrada - m.gasto : null; };
+function debtCard(d, end) {
+  const due = Dividas.interest(d.balance, d.rate), gain = debtGain(d), done = Math.max(0, 1 - d.balance / d.initial);
+  const warn = !d.balance ? '' : !d.payment ? 'Nenhum pagamento cadastrado. Toque em Editar para dizer quanto vai pagar por mês.'
+    : gain < 0 ? `Assim a dívida cresce ${money(-gain)} por mês. Para diminuir, pague mais de ${money(due)}.`
+      : gain === 0 ? `O pagamento cobre só os juros. Para diminuir, pague mais de ${money(due)}.` : '';
+  const info = [d.payment ? `Paga ${money(d.payment)} por mês` : '', d.rate ? `juros de ${rateText(d.rate)}` : d.kind === 'simples' ? 'sem juros' : 'juros não informados', end ? `termina em ${mYear(end)}` : ''].filter(Boolean).join(', ');
+  return `<section class="panel debt"><div class="head"><h2><span class="ico">${ic(DEBT_KINDS[d.kind][1])}</span>${esc(d.name)}</h2><div class="actions" style="margin:0">${d.balance ? `<button data-act="fixDebt" data-id="${d.id}" aria-label="Corrigir saldo de ${esc(d.name)}">Corrigir saldo</button>` : ''}<button data-act="editDebt" data-id="${d.id}" aria-label="Editar ${esc(d.name)}">Editar</button></div></div>
+    ${d.balance ? `<div class="stat"><b>${money(d.balance)}</b><span class="muted small">${info[0].toUpperCase() + info.slice(1)}</span></div>
+      <div class="track" role="img" aria-label="${Math.floor(done * 100)}% pago"><i style="width:${done * 100}%"></i></div>${done >= 0.01 ? `<p class="muted small">${Math.floor(done * 100)}% já pago</p>` : ''}
+      ${warn ? `<p class="alert">${ic('alert')}<span>${warn}</span></p>` : !d.rate && d.kind !== 'simples' ? '<p class="muted small">Sem os juros, o plano pode errar. Eles aparecem na fatura, no contrato ou no aplicativo do banco.</p>' : ''}`
+      : `<p class="alert fine">${ic('check')}<span>Quitada. ${d.payment ? `Libera ${money(d.payment)} por mês: some esse valor à próxima dívida ou guarde.` : 'Parabéns!'}</span></p>${d.payment ? `<div class="actions" style="justify-content:start"><button data-act="closeDebt" data-id="${d.id}">Encerrar o gasto fixo</button></div>` : ''}`}</section>`;
+}
+function debtsView() {
+  const all = debts(), open = all.filter((d) => d.balance), paid = all.filter((d) => !d.balance), now = S.today.slice(0, 7);
+  const add = `<button data-act="debt">${ic('plus')}Nova dívida</button>`;
+  if (!all.length) return `<section class="panel"><h2>Um plano para sair das dívidas</h2><p class="empty">Cadastre o que você deve e veja qual pagar primeiro, quanto custam os juros e quando termina.<br>${add}</p></section>
+    <section class="panel"><h2>Antes de começar</h2><div style="margin-top:16px">${points(point('list', 'Junte tudo em um lugar', 'Fatura atrasada, cheque especial, empréstimo, conta vencida e o que deve a alguém.'), point('help' in ICONS ? 'help' : 'bulb', 'Procure os juros ao mês', 'Estão na fatura, no contrato ou no aplicativo do banco. Se não achar, dá para completar depois.'), point('layers', 'Compras parceladas ficam em Parcelas', 'Se estão em dia e sem juros, não precisam entrar aqui.'))}</div></section>`;
+  const s = Dividas.simulate(open, now), monthly = open.reduce((a, d) => a + d.payment, 0), due = open.reduce((a, d) => a + Dividas.interest(d.balance, d.rate), 0);
+  return `${open.length ? `<section class="panel top"><div class="hero"><div><h2 class="muted" style="font-weight:500">Total que você deve</h2><b>${money(open.reduce((a, d) => a + d.balance, 0))}</b><span class="muted">em ${open.length === 1 ? '1 dívida' : `${open.length} dívidas`}</span></div><div class="side"><span class="muted">Você paga por mês</span><b>${money(monthly)}</b></div></div>
+      <dl class="parts"><div><dt class="plain">Juros por mês, hoje</dt><dd>${money(due)}</dd></div><div><dt class="plain">Termina em</dt><dd>${endText(s.end)}</dd></div></dl></section>
+    <section class="panel"><div class="head"><div><h2>Seu plano</h2><p class="muted small">Teste um valor. Nada muda até você confirmar.</p></div></div>
+      <form id="plan" novalidate><label>Quanto dá para pagar a mais por mês (R$)<input name="extra" value="${esc(boost.extra)}" inputmode="numeric" placeholder="0,00" autocomplete="off" data-money="opt"></label>
+        <div class="order" role="radiogroup" aria-label="Qual pagar primeiro"><span>Pagar primeiro</span><div class="seg">${[['juros', 'Maior juros'], ['menor', 'Menor dívida']].map(([v, l]) => `<label><input type="radio" name="order" value="${v}" ${v === boost.order ? 'checked' : ''}>${l}</label>`).join('')}</div></div>
+        ${spare() > 0 ? `<div class="wide"><button type="button" class="link" style="margin-left:-10px" data-act="useSpare">Usar a sobra de ${mName(month)}, ${money(spare())}</button></div>` : ''}</form><div id="planout" aria-live="polite"></div></section>` : ''}
+    <div class="head" style="margin:8px 0 -6px"><h2>${open.length ? 'Suas dívidas' : 'Tudo quitado'}</h2>${add}</div>
+    ${(s.order.map((id) => open.find((d) => d.id === id)).concat(paid)).map((d) => debtCard(d, s.ends.get(d.id))).join('')}
+    <p class="muted small">As contas são uma estimativa: o valor certo é o do banco. Antes de pagar, peça o valor para quitar e pergunte por desconto. Trocar uma dívida cara por outra com juros menores também pode ajudar.</p>`;
+}
+const inYears = (n) => (n < 12 ? `${n} ${n === 1 ? 'mês' : 'meses'}` : `${Math.floor(n / 12)} ${n < 24 ? 'ano' : 'anos'}${n % 12 ? ` e ${n % 12} ${n % 12 === 1 ? 'mês' : 'meses'}` : ''}`);
+function drawPlan() {
+  const form = $('#plan');
+  if (!form) return;
+  const show = () => {
+    boost.extra = form.extra.value; boost.order = form.order.value;
+    const now = S.today.slice(0, 7), open = debts().filter((d) => d.balance), extra = parseMoney(boost.extra) || 0, name = (id) => esc(open.find((d) => d.id === id).name);
+    const today = Dividas.simulate(open, now), mine = Dividas.simulate(open, now, { extra, order: boost.order }), other = Dividas.simulate(open, now, { extra, order: boost.order === 'juros' ? 'menor' : 'juros' });
+    const left = spare(), box = (title, x) => `<div><dt>${title}</dt><dd><span>Termina em</span> <b>${endText(x.end)}</b></dd><dd class="how">${x.end ? `${money(x.cost)} de juros` : 'O pagamento não vence os juros'}</dd></div>`;
+    const steps = mine.order.map((id) => `<li><span class="mark" aria-hidden="true">${mine.order.indexOf(id) + 1}</span><span class="grow"><b>${name(id)}</b><span class="muted small">${mine.ends.get(id) ? `Quitada em ${mYear(mine.ends.get(id))}` : 'Sem previsão'}</span></span></li>`).join('');
+    const months = today.end && mine.end ? Dividas.between(mine.end, today.end) : 0, saves = today.end && mine.end ? today.cost - mine.cost : 0;
+    const gain = !mine.end ? 'Com esse valor, as dívidas ainda não terminam. Tente um valor maior ou renegocie os juros.'
+      : !today.end ? `Com este plano, você termina em ${mYear(mine.end)}.`
+        : months > 0 || saves > 0 ? `Você ${[months > 0 ? `termina ${inYears(months)} antes` : '', saves > 0 ? `economiza ${money(saves)} em juros` : ''].filter(Boolean).join(' e ')}.` : extra ? 'Esse valor não muda o prazo.' : 'Informe um valor para ver quanto tempo e juros você economiza.';
+    let versus = '';
+    if (open.length > 1 && mine.end && other.end) {
+      const cost = other.cost - mine.cost, time = Dividas.between(mine.end, other.end), alt = boost.order === 'juros' ? 'a menor dívida' : 'a de maior juros';
+      const diff = [cost ? `${money(Math.abs(cost))} ${cost > 0 ? 'a mais' : 'a menos'} em juros` : '', time ? `${inYears(Math.abs(time))} ${time > 0 ? 'depois' : 'antes'}` : ''].filter(Boolean);
+      versus = `<p class="muted small">${diff.length ? `Pagando primeiro ${alt}: ${diff.join(' e ')}.` : `Pagar primeiro ${alt} dá no mesmo.`}</p>`;
+    }
+    const first = open.find((d) => d.id === mine.order[0]);
+    $('#planout').innerHTML = `<p class="alert ${mine.end ? 'fine' : ''}">${ic(mine.end ? 'check' : 'alert')}<span>${gain}</span></p>
+      ${extra || open.length > 1 ? `<dl class="versus">${box('Só o que paga hoje', today)}${box('Seguindo o plano', mine)}</dl>` : ''}
+      ${open.length > 1 ? `<h3 class="cap">Ordem para quitar</h3><ol class="steps queue">${steps}</ol><p class="muted small">Quando uma termina, o valor dela passa para a próxima.</p>${versus}` : ''}
+      ${extra && left !== null && extra > left ? `<p class="alert">${ic('alert')}<span>${left > 0 ? `Em ${mName(month)} sobram ${money(left)}: faltam ${money(extra - left)} para esse valor.` : `Em ${mName(month)} não sobra dinheiro para esse valor.`}</span></p>` : ''}
+      ${extra && mine.end ? `<button class="primary" data-act="usePlan">Usar este plano</button><p class="muted small">Soma ${money(extra)} ao pagamento de ${name(first.id)}.</p>` : ''}`;
+  };
+  form.onsubmit = (e) => e.preventDefault();
+  form.oninput = show;
+  form.onchange = show;
+  show();
+}
+const debtById = (id) => debts().find((d) => d.id === Number(id));
+// Dados da dívida como estão hoje, para enviar com uma mudança.
+const debtBody = (d) => ({ name: d.name, kind: d.kind, balance: d.balance, rate: d.rate, recurring_id: d.recurring_id });
+function usePlan() {
+  const extra = parseMoney(boost.extra) || 0, now = S.today.slice(0, 7), first = debtById(Dividas.simulate(debts().filter((d) => d.balance), now, { extra, order: boost.order }).order[0]);
+  if (!first.payment) { toast(`Antes, toque em Editar e diga quanto vai pagar por mês em ${first.name}.`); return; }
+  openForm({
+    title: 'Usar este plano', submit: 'Confirmar', done: 'Plano aplicado.',
+    body: `<p class="wide">O pagamento de <b>${esc(first.name)}</b> passa de ${money(first.payment)} para <b>${money(first.payment + extra)}</b> por mês.</p><p class="muted small wide">Muda o gasto fixo nos meses ainda em aberto. O que já foi pago não muda. Quando ela terminar, volte aqui para passar o valor para a próxima.</p>`,
+    save: async () => { await api('PUT', `debts/${first.id}`, { ...debtBody(first), amount: first.payment + extra }); boost.extra = ''; },
+  });
+}
+function fixDebtForm(d) {
+  openForm({
+    title: `Corrigir saldo de ${esc(d.name)}`, done: 'Saldo corrigido.',
+    body: field('Quanto você deve hoje (R$)', amount(d.balance, 'balance'), 'wide') + '<p class="muted small wide">Use o valor que aparece no banco. A conta dos juros recomeça a partir dele.</p>',
+    save: (f) => api('PUT', `debts/${d.id}`, { ...debtBody(d), balance: cents(f.balance) }),
+  });
+}
+function closeDebtForm(d) {
+  openForm({ title: 'Encerrar o gasto fixo', submit: 'Encerrar', done: 'Gasto fixo encerrado.', body: `<p class="wide">Os próximos pagamentos de <b>${esc(d.name)}</b> saem das contas a pagar. O que já foi pago continua no histórico.</p>`, save: () => api('DELETE', `recurring/${d.recurring_id}`) });
+}
+function debtForm(d) {
+  const now = S.today.slice(0, 7), linked = d?.fixed, free = S.recurring.filter((r) => r.kind === 'gasto' && (!r.end_month || r.end_month >= now) && !S.debts.some((x) => x.recurring_id === r.id));
+  const cat = S.categories.find((c) => c.kind === 'gasto' && ['Dívidas', 'Outros'].includes(c.name))?.id;
+  const rate = (name, on, extra = '') => `<input name="${name}" value="${on ? (d.rate / 100).toLocaleString('pt-BR') : ''}" inputmode="decimal" placeholder="Ex.: 12,5" autocomplete="off" data-rate="${extra}">`;
+  const form = openForm({
+    title: d ? 'Editar dívida' : 'Nova dívida', done: 'Dívida salva.',
+    body: field('Tipo de dívida', `<select name="dkind">${Object.entries(DEBT_KINDS).map(([k, x]) => option(k, x[0], k === d?.kind)).join('')}</select>`, 'wide')
+      + field('Nome', input('name', d?.name, `maxlength="40" autocomplete="off" placeholder="Fatura do cartão" ${req('Dê um nome à dívida.')}`), 'wide')
+      + field('Quanto você deve hoje (R$)', amount(d?.balance, 'balance'), 'f-balance')
+      + field('Você sabe os juros?', `<select name="know">${option('nao', 'Não sei')}${option('juros', 'Sei os juros ao mês')}${option('quitar', 'Sei o valor para quitar')}</select>`, 'wide f-loan')
+      + field('Quantas parcelas faltam', input('n', '', `type="number" inputmode="numeric" min="1" max="600" ${req('Informe quantas faltam.')}`), 'f-loan')
+      + field('Juros ao mês (%)', rate('rate', d?.rate, 'opt'), 'f-rate') + field('Valor para quitar hoje (R$)', amount(0, 'payoff'), 'f-payoff')
+      + (linked ? '' : free.length ? field('Pagamento por mês', `<select name="link">${option('', 'Criar um gasto fixo', true)}<optgroup label="Já está em Fixos">${free.map((r) => option(r.id, `${r.description}, ${money(r.amount)}`)).join('')}</optgroup></select>`, 'wide') : '')
+      + field('<span class="payl">Quanto vai pagar por mês (R$)</span>', amount(linked ? linked.amount : 0, 'pay'), linked ? 'wide' : 'f-pay')
+      + (linked ? '' : field('Primeiro pagamento', input('first', `${S.today}`, `type="date" ${req('Informe a data.')}`), 'f-new')
+        + `<details class="wide f-new"><summary>Categoria e conta</summary><div class="pair">${field('Categoria', `<select name="category_id">${catOptions('gasto', cat)}</select>`)}${field('Conta', accountPick(S.accounts[0]?.id))}</div></details>`)
+      + '<p class="wide muted small" id="debtsay" aria-live="polite" hidden></p>',
+    save: (f) => {
+      const linkId = linked ? d.recurring_id : Number(f.link) || null, old = S.recurring.find((r) => r.id === linkId), loan = !d && f.dkind === 'parcelado';
+      const pay = linked || !linkId ? cents(f.pay, 'Informe quanto vai pagar por mês.') : old.amount, n = Number(f.n), start = old ? old.start_month : f.first.slice(0, 7);
+      let bal = loan ? 0 : cents(f.balance, 'Informe quanto você deve.'), r = f.dkind === 'parcelado' && loan && f.know !== 'juros' ? 0 : parseRate(f.rate || '0');
+      if (loan) {
+        const wait = Math.max(0, Dividas.between(now, Dividas.nextMonth({ paid: [] }, start, now)));
+        if (f.know === 'quitar') {
+          bal = cents(f.payoff, 'Informe o valor para quitar.'); r = Dividas.rateFor(bal, pay, n, wait);
+          if (r === null) throw new Error(`O valor para quitar não combina com ${n}x de ${money(pay)}. Confira os três.`);
+        } else bal = Dividas.present(pay, n, r, wait);
+      }
+      const body = { name: f.name, kind: f.dkind, balance: bal, rate: r };
+      if (linkId) Object.assign(body, { recurring_id: linkId }, linked ? { amount: pay } : {});
+      else body.fixed = { amount: pay, category_id: f.category_id ? Number(f.category_id) : null, account_id: f.account_id ? Number(f.account_id) : null, method: 'Boleto', bucket: 'essencial', day: Number(f.first.slice(8)), start_month: start, end_month: loan ? addMonths(start, n - 1) : null };
+      return api(d ? 'PUT' : 'POST', d ? `debts/${d.id}` : 'debts', body);
+    },
+    buttons: d ? [{ label: 'Excluir', skip: true, done: '', run: () => {}, next: () => dropDebtForm(d) }] : [],
+  });
+  const sync = () => {
+    const loan = !d && form.dkind.value === 'parcelado', know = form.know.value, link = form.link?.value, hide = (c, v) => form.querySelectorAll(c).forEach((x) => { x.hidden = v; });
+    hide('.f-balance', loan); hide('.f-loan', !loan); hide('.f-rate', loan && know !== 'juros'); hide('.f-payoff', !loan || know !== 'quitar'); hide('.f-pay', !!link); hide('.f-new', !!link);
+    $('.payl', form).textContent = form.dkind.value === 'parcelado' ? 'Valor da parcela (R$)' : 'Quanto vai pagar por mês (R$)';
+    // Confere na hora se o pagamento vence os juros.
+    const p = $('#debtsay', form), pay = link ? S.recurring.find((r) => r.id === Number(link)).amount : parseMoney(form.pay.value), n = Number(form.n.value), payoff = parseMoney(form.payoff.value);
+    let say = '';
+    if (loan) {
+      const start = link ? S.recurring.find((r) => r.id === Number(link)).start_month : form.first.value.slice(0, 7), wait = start ? Math.max(0, Dividas.between(now, start > now ? start : now)) : 0;
+      if (pay > 0 && n >= 1 && n <= 600) { const r = know === 'quitar' && payoff > 0 ? Dividas.rateFor(payoff, pay, n, wait) : null; say = `Ao todo, ${n}x de ${money(pay)} são ${money(pay * n)}.${r ? ` Os juros são de cerca de ${rateText(r)}.` : ''}`; }
+    } else {
+      const due = Dividas.interest(parseMoney(form.balance.value) || 0, parseRate(form.rate.value || '0') || 0);
+      if (due && pay > 0) say = pay <= due ? `Só de juros são ${money(due)} por mês. Com esse pagamento, a dívida não diminui.` : `Desse valor, ${money(due)} são juros no primeiro mês.`;
+    }
+    p.textContent = say; p.hidden = !say;
+  };
+  form.addEventListener('input', sync); form.addEventListener('change', sync); sync();
+}
+function dropDebtForm(d) {
+  openForm({
+    title: `Excluir ${esc(d.name)}`, submit: 'Excluir', done: 'Dívida excluída.',
+    body: `<p class="wide">Ela sai do plano. O que você já pagou continua no histórico.</p>${d.fixed ? '<label class="check wide"><input type="checkbox" name="fixed" checked>Encerrar também o gasto fixo dos próximos meses</label>' : ''}`,
+    save: (f) => api('DELETE', `debts/${d.id}`, { fixed: !!f.fixed }),
+  });
+}
+
 // ---------- onde economizar ----------
 // Quanto falta e em quantos meses, contando o atual; n é nulo sem prazo.
 function goalPace(g) {
@@ -1237,6 +1404,7 @@ function fieldError(el) {
   if (d.req && !v) return d.req;
   if (el.type === 'number' && v && !el.validity.valid) return `Use um número inteiro de ${el.min} a ${el.max}.`;
   if (d.money && !(v === '' && d.money === 'opt') && !(parseMoney(v) > 0)) return 'Informe um valor, por exemplo 49,90.';
+  if (d.rate && v && Number.isNaN(parseRate(v))) return 'Informe os juros, por exemplo 12,5.';
   if (d.balance && v) { try { parseBalance(v); } catch (e) { return e.message; } }
   return '';
 }
@@ -1506,10 +1674,11 @@ function txForm(t, cardId, draft) {
 }
 
 function recurringForm(r) {
+  const debt = r && S.debts.find((d) => d.recurring_id === r.id);
   const x = r || { kind: 'gasto', method: 'Boleto', day: 5, start_month: month, account_id: S.accounts[0]?.id };
   const form = openForm({
     title: r ? 'Editar fixo' : 'Novo fixo', done: 'Fixo salvo.',
-    body: kindPick(x.kind) + field('Descrição', input('description', x.description, `maxlength="120" autocomplete="off" ${req('Dê um nome, como Supermercado.')}`), 'wide')
+    body: (debt ? `<p class="wide muted small">Este é o pagamento da dívida ${esc(debt.name)}. Ao marcar como pago, ela diminui.</p>` : '') + kindPick(x.kind) + field('Descrição', input('description', x.description, `maxlength="120" autocomplete="off" ${req('Dê um nome, como Supermercado.')}`), 'wide')
       + field('Valor por mês (R$)', amount(x.amount)) + field('Quando cai', `<select name="rule">${option('fixo', 'Dia fixo do mês', !x.business_day)}${option('util', 'Dia útil do mês', !!x.business_day)}</select>`)
       + field('<span id="dlabel">Dia do mês</span>', input('day', x.day, `type="number" inputmode="numeric" min="1" max="31" ${req('Informe o dia.')}`))
       + field('Categoria', `<select name="category_id">${catOptions(x.kind, x.category_id)}</select>`) + field('Conta ou cartão', sourcePick(x)) + methodField(x.method) + bucketPick(x)
@@ -1683,6 +1852,7 @@ const ACTS = {
   filters: () => { const box = $('.filters'); filter.open = box.classList.toggle('open'); $('[data-act=filters]').setAttribute('aria-expanded', filter.open); },
   clear: () => { Object.assign(filter, { q: '', cat: '', kind: '' }); render(); },
   skipStep: () => { localStorage.setItem('gastos-pulei', JSON.stringify([...skipped(), nextStep()[1]])); render(); },
+  debt: () => debtForm(), editDebt: (d) => debtForm(debtById(d.id)), fixDebt: (d) => fixDebtForm(debtById(d.id)), closeDebt: (d) => closeDebtForm(debtById(d.id)), usePlan, useSpare: () => { $('#plan').extra.value = moneyInput(spare()); $('#plan').oninput(); },
   simTry, simClear: () => { sim = null; render(); $('#sim').amount.focus(); }, simLaunch: () => txForm(null, null, readBuy($('#sim'))),
   menu: openMenu, closeMenu: () => $('#menu').close(),
   closing: (d) => guard(closingForm(d.closed)), skipClosing: (d) => { localStorage.setItem('gastos-fechou', d.closed); render(); },

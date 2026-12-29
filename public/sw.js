@@ -1,6 +1,6 @@
 // Permite abrir sem internet: busca a versão nova na rede e, se não conseguir em 3 segundos, usa a guardada.
 const CACHE = 'gastos-v4';
-const FILES = ['/', '/theme.js', '/app.js', '/db.js', '/news.js', '/cofre.js', '/style.css', '/manifest.webmanifest', '/icon-192.png'];
+const FILES = ['/', '/theme.js', '/app.js', '/dividas.js', '/db.js', '/news.js', '/cofre.js', '/style.css', '/manifest.webmanifest', '/icon-192.png'];
 const WAIT = 3000;
 let slowUntil = 0;
 self.addEventListener('install', (e) => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES))); });
