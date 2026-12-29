@@ -6,7 +6,7 @@
 <title>Meus gastos</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='4' fill='%231e40af'/%3E%3Cpath d='M4 12V8M8 12V4M12 12V6' stroke='white' stroke-width='2'/%3E%3C/svg%3E">
 <meta name="description" content="Controle de gastos que roda inteiro no seu navegador. Seus dados não saem do seu aparelho.">
-<meta name="theme-color" content="#f3f5fa" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#f7f8fa" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0b1220" media="(prefers-color-scheme: dark)">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/icon-180.png">
@@ -28,11 +28,11 @@
     <div class="stepper"><button id="mprev" aria-label="Mês anterior"></button><strong id="mname" aria-live="polite"></strong><button id="mnext" aria-label="Próximo mês"></button></div>
     <div class="strip">
       <button id="prev" aria-label="Ano anterior"></button>
-      <div class="which"><strong id="year"></strong><small>sobra</small></div>
+      <strong id="year"></strong>
       <button id="next" aria-label="Próximo ano"></button>
       <div id="months" role="group" aria-label="Escolha o mês"></div>
     </div>
-    <button class="link" id="now" hidden>Voltar para o mês atual</button>
+    <button class="link" id="now" hidden aria-label="Voltar para o mês atual">Mês atual</button>
   </div>
   <main id="main" tabindex="-1"></main>
 </div>
