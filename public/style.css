@@ -239,7 +239,7 @@ label.check { display: flex; align-items: center; gap: 10px; font-size: var(--t1
 .error { color: var(--bad-ink); }
 
 .swap { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 0; } .swap div { background: var(--quiet); border-radius: 12px; padding: 12px 14px; } .swap dt { font-size: var(--t14); color: var(--muted); } .swap dd { margin: 0; font-weight: 600; }
-details .steps span:not(.mark) { color: var(--ink); }
+details ol.steps span:not(.mark) { color: var(--ink); }
 .install { display: grid; gap: 16px; } .install .primary { width: 100%; margin-bottom: 8px; } .install p { margin-top: 8px; }
 
 /* Escolha da regra */

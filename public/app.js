@@ -264,7 +264,7 @@ function pips(p) {
 function planRow(p) {
   const before = p.parcels - p.items.length;
   const nextId = p.items.find((t) => !t.paid).id;
-  return `<details class="plan-row" data-plan="${p.group_id}" ${openedPlans.has(p.group_id) ? 'open' : ''}>
+  return `<details class="plan-row" data-plan="${esc(p.group_id)}" ${openedPlans.has(p.group_id) ? 'open' : ''}>
     <summary><span class="ico">${ic(catIcon(p))}</span><span class="grow"><span class="t">${esc(p.description)}</span><span class="meta">${esc([sourceName(p), catName(p.category_id)].filter(Boolean).join(', '))}</span></span>
       <span class="prog"><span class="pips" aria-hidden="true">${pips(p)}</span><span class="meta">Parcela ${p.next} de ${p.parcels} em ${mName(p.next_month)}</span></span>
       <span class="val"><b>${money(p.amount)}</b><span class="meta">${p.n === 1 ? 'última parcela' : `faltam ${money(p.rest)}`}</span></span><span class="chev">${ic('down')}</span></summary>
@@ -498,7 +498,7 @@ const views = {
     const topCats = cats.filter(([id, v], i) => i < 5 || v >= 0.8 * (S.categories.find((c) => c.id === id)?.budget || Infinity));
     const max = Math.max(1, ...totals.values(), ...cats.map(([id]) => S.categories.find((c) => c.id === id)?.budget || 0));
     const toPay = sum(open) + dues.filter((i) => i.month === month).reduce((a, i) => a + i.open, 0);
-    const paid = Math.max(0, spent - toPay);
+    const paid = sum(out.filter((t) => t.paid));
     const reserve = S.goals.find((g) => g.reserve_months);
     const parts = [['Já pago', paid, '#fff'], ['A pagar', toPay, 'rgb(255 255 255 / .55)'], ...(left > 0 ? [['Sobra', left, 'rgb(255 255 255 / .2)']] : [])];
     const bill = (t) => {
@@ -1624,11 +1624,11 @@ function unpayForm(c) {
 }
 
 function categoryForm(c) {
-  openForm({
+  const form = openForm({
     title: c ? 'Editar categoria' : 'Nova categoria', done: 'Categoria salva.',
     body: (c ? '' : kindPick('gasto')) + field('Nome', input('name', c?.name, `maxlength="40" autocomplete="off" ${req('Dê um nome à categoria.')}`), 'wide')
-      + (c?.kind === 'entrada' ? '' : field('Limite de gasto por mês (R$, opcional)', amount(c?.budget, 'budget', 'opt'), 'wide')
-        + field('Tipo de gasto', `<select name="bucket">${Object.entries(GROUPS).map(([k, x]) => option(k, x[0], k === groupOf(c))).join('')}</select>`, 'wide') + '<p class="wide muted small">Essencial: moradia, comida e contas. Pessoal: lazer, restaurantes e compras. Guardar: reserva e metas.</p>'),
+      + (c?.kind === 'entrada' ? '' : field('Limite de gasto por mês (R$, opcional)', amount(c?.budget, 'budget', 'opt'), 'wide spend')
+        + field('Tipo de gasto', `<select name="bucket">${Object.entries(GROUPS).map(([k, x]) => option(k, x[0], k === groupOf(c))).join('')}</select>`, 'wide spend') + '<p class="wide muted small spend">Essencial: moradia, comida e contas. Pessoal: lazer, restaurantes e compras. Guardar: reserva e metas.</p>'),
     save: (f) => {
       const kind = c?.kind || f.kind;
       const budget = kind === 'gasto' && f.budget?.trim() ? cents(f.budget, 'Informe o limite, por exemplo 800,00, ou deixe em branco.') : null;
@@ -1636,6 +1636,8 @@ function categoryForm(c) {
     },
     buttons: c ? [{ label: 'Excluir', danger: true, done: 'Excluído.', run: () => api('DELETE', `categories/${c.id}`) }] : [],
   });
+  // Limite e tipo só valem para gastos.
+  if (!c) form.addEventListener('change', () => { form.querySelectorAll('.spend').forEach((x) => { x.hidden = form.kind.value === 'entrada'; }); });
 }
 
 function reserveForm(g) {

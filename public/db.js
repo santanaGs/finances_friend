@@ -317,7 +317,8 @@ const Banco = (() => {
     'POST tx/paid': (d, key, b) => { const t = find(d, 'tx', key); need(!t.card_id, 'Compras no cartão são pagas pela fatura.'); t.paid = b.paid ? 1 : 0; },
     'DELETE tx': (d, key, b) => {
       const t = find(d, 'tx', key);
-      const gone = b.following && t.group_id ? d.tx.filter((x) => x.group_id === t.group_id && x.parcel >= t.parcel) : [t];
+      // As próximas que já foram pagas ficam: são histórico e contam no saldo.
+      const gone = b.following && t.group_id ? d.tx.filter((x) => x === t || (x.group_id === t.group_id && x.parcel > t.parcel && !x.paid)) : [t];
       d.tx = d.tx.filter((x) => !gone.includes(x));
       return () => { trash = gone; };
     },
@@ -408,13 +409,22 @@ const Banco = (() => {
   }));
   // Lê, altera e grava dentro de uma única transação: duas abas abertas não sobrescrevem uma à outra.
   async function change(fn) {
-    let db;
-    try { db = await open(); } catch { throw new Bad('O navegador não deixou guardar os dados. Saia da janela anônima ou libere o armazenamento deste site.'); }
+    let db, t;
+    const connect = async () => {
+      try { db = await open(); } catch { throw new Bad('O navegador não deixou guardar os dados. Saia da janela anônima ou libere o armazenamento deste site.'); }
+    };
+    await connect();
+    // O iPhone pode derrubar a conexão com o aplicativo em segundo plano: abre outra e tenta mais uma vez.
+    try { t = db.transaction('dados', 'readwrite'); } catch {
+      opening = null;
+      await connect();
+      try { t = db.transaction('dados', 'readwrite'); } catch { opening = null; throw new Bad('Não consegui abrir seus dados. Feche o site e abra de novo.'); }
+    }
     return new Promise((resolve, reject) => {
-      const t = db.transaction('dados', 'readwrite'), store = t.objectStore('dados');
+      const store = t.objectStore('dados');
       let out, failed;
       t.oncomplete = () => resolve(out);
-      t.onabort = () => reject(failed || new Bad(t.error?.name === 'QuotaExceededError' ? 'Não há espaço no aparelho para salvar. Nada foi alterado.' : 'Não consegui salvar. Nada foi alterado.'));
+      t.onabort = () => { if (!failed) opening = null; reject(failed || new Bad(t.error?.name === 'QuotaExceededError' ? 'Não há espaço no aparelho para salvar. Nada foi alterado.' : 'Não consegui salvar. Nada foi alterado.')); };
       const all = store.getAll(IDBKeyRange.bound('anterior', 'atual'));
       all.onsuccess = () => {
         const keys = store.getAllKeys(IDBKeyRange.bound('anterior', 'atual'));
