@@ -480,7 +480,7 @@ const views = {
         <div class="cols even"><div class="stat"><span class="muted small">Fatura de ${mName(month)}</span><b>${money(inv.total)}</b><span class="small muted">${status}${inv.pending && inv.open !== inv.total ? `. Em aberto: ${money(inv.open)}` : ''}</span></div>
         <div>${lim ? `<div class="head small" style="margin:0"><span class="muted">Limite usado</span><span>${money(c.used)} de ${money(lim)}</span></div><div class="track ${p > 1 ? 'bad' : p >= 0.8 ? 'warn' : ''}"><i style="width:${Math.max(0, Math.min(100, p * 100))}%"></i></div><span class="small ${p > 1 ? 'late' : 'muted'}">${p > 1 ? `Passou ${money(c.used - lim)} do limite` : `Disponível: ${money(lim - c.used)}`}</span>` : '<span class="muted small">Sem limite cadastrado</span>'}
         ${current !== month ? `<div class="small" style="margin-top:6px"><button class="link" style="margin-left:-10px" data-month="${current}">Compras de hoje entram na fatura de ${mName(current)}</button></div>` : ''}</div></div>
-        ${items.length ? `<div style="margin-top:14px;border-top:1px solid var(--grid)">${list(items.map((t) => row({ icon: catIcon(t), title: esc(t.description), meta: [dShort(t.date), esc(catName(t.category_id)), nth(t), t.kind === 'entrada' ? 'estorno' : ''].filter(Boolean).join(', '), value: `${t.kind === 'entrada' ? '− ' : ''}${money(t.amount)}`, attrs: `data-edit-tx="${t.id}"` })))}</div>` : ''}
+        ${items.length ? `<div style="margin-top:14px;border-top:1px solid var(--grid)">${list(items.map((t) => row({ icon: catIcon(t), title: esc(t.description), meta: groupTag(t) + [dShort(t.date), esc(catName(t.category_id)), nth(t), t.kind === 'entrada' ? 'estorno' : ''].filter(Boolean).join(', '), value: `${t.kind === 'entrada' ? '− ' : ''}${money(t.amount)}`, attrs: `data-edit-tx="${t.id}"` })))}</div>` : ''}
       </section>`;
     }).join('') : '<section class="panel"><p class="empty">Cadastre seus cartões com os dias de fechamento e vencimento. Cada compra vai sozinha para a fatura certa, inclusive as parcelas.</p></section>'}
     ${openPlans().length ? `<section class="panel narrow-only"><div class="head" style="margin:0"><div><h2>Compras parceladas</h2><p class="muted small">${openPlans().length === 1 ? '1 compra em andamento' : `${openPlans().length} compras em andamento`}, faltam ${money(openPlans().reduce((a, p) => a + p.rest, 0))}.</p></div><button data-tab="parcelas">Ver parcelas</button></div></section>` : ''}`;
@@ -533,7 +533,7 @@ const views = {
     const group = (kind, title) => {
       const rows = S.recurring.filter((r) => r.kind === kind);
       return rows.length ? `<section class="panel"><div class="head"><h2>${title}</h2><span class="num"><b>${money(sum(active.filter((r) => r.kind === kind)))}</b> <span class="muted small">por mês</span></span></div>
-        ${list(rows.map((r) => row({ icon: catIcon(r), title: esc(r.description), meta: [r.business_day ? `${r.business_day}º dia útil` : `Dia ${r.day}`, esc(catName(r.category_id)), esc(sourceName(r) || r.method), r.start_month > now ? `a partir de ${mYear(r.start_month)}` : '', r.end_month ? `até ${mYear(r.end_month)}` : ''].filter(Boolean).join(', '), value: signedMoney(r), cls: kind === 'entrada' ? 'plus' : '', attrs: `data-edit-recurring="${r.id}"` })))}</section>` : '';
+        ${list(rows.map((r) => row({ icon: catIcon(r), title: esc(r.description), meta: groupTag(r) + [r.business_day ? `${r.business_day}º dia útil` : `Dia ${r.day}`, esc(catName(r.category_id)), esc(sourceName(r) || r.method), r.start_month > now ? `a partir de ${mYear(r.start_month)}` : '', r.end_month ? `até ${mYear(r.end_month)}` : ''].filter(Boolean).join(', '), value: signedMoney(r), cls: kind === 'entrada' ? 'plus' : '', attrs: `data-edit-recurring="${r.id}"` })))}</section>` : '';
     };
     return `<div class="head" style="margin:0"><p class="muted">Cadastre uma vez e entra sozinho todo mês.</p><button data-act="recurring">${ic('plus')}Novo fixo</button></div>
       ${S.recurring.length ? group('entrada', 'Entradas') + group('gasto', 'Gastos') : '<section class="panel"><p class="empty">Cadastre aqui salário, aluguel, internet, academia e assinaturas. O ano inteiro já fica previsto.</p></section>'}`;
@@ -572,8 +572,7 @@ function meter(id, v, max, total) {
   return `<button class="meter" data-cat="${id ?? 'none'}" title="Ver os lançamentos"><span class="row"><span class="cat">${ic(CAT_ICONS[catName(id)] || 'tag')}${esc(catName(id))}</span><span class="num"><span class="muted small">${share(v, total)}</span>&ensp;${money(v)}</span></span><span class="bullet ${cls}">${b ? `<u style="width:${b / max * 100}%"></u>` : ''}<i style="width:${v / max * 100}%"></i>${p > 1 ? `<s style="left:${b / max * 100}%"></s>` : ''}</span><span class="muted small">${info}</span></button>`;
 }
 
-// Essenciais, Pessoais ou Guardar: vem do tipo da categoria.
-const groupTag = (t) => { if (t.kind !== 'gasto') return ''; const g = groupOf(S.categories.find((c) => c.id === t.category_id)); return `<span class="tag ${g}">${GROUPS[g][1]}</span>`; };
+const groupTag = (t) => { if (t.kind !== 'gasto') return ''; const g = groupOfTx(t); return `<span class="tag ${g}">${GROUPS[g][1]}</span>`; };
 function drawTx() {
   $('#fkind').value = filter.kind; $('#fcat').value = filter.cat;
   const plain = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -599,13 +598,15 @@ const GROUP_OF = {
 };
 // Vale o tipo escolhido na categoria; sem escolha, um palpite pelo nome.
 const groupOf = (c) => c?.bucket || GROUP_OF[c?.name] || 'pessoal';
+// O tipo escolhido no próprio lançamento ou fixo vem antes do tipo da categoria.
+const groupOfTx = (t) => t.bucket || groupOf(S.categories.find((c) => c.id === t.category_id));
 const SPLITS = { '50-30-20': [50, 30, 20], '60-30-10': [60, 30, 10] };
 const splitName = () => (SPLITS[localStorage.getItem('gastos-divisao')] ? localStorage.getItem('gastos-divisao') : '50-30-20');
 function division() {
   const income = sum(S.tx.filter((t) => t.kind === 'entrada')), out = S.tx.filter((t) => t.kind === 'gasto');
   const rows = Object.keys(GROUPS).map((k, i) => {
     const goal = SPLITS[splitName()][i];
-    return { k, goal, value: sum(out.filter((t) => groupOf(S.categories.find((c) => c.id === t.category_id)) === k)), target: Math.round(income * goal / 100) };
+    return { k, goal, value: sum(out.filter((t) => groupOfTx(t) === k)), target: Math.round(income * goal / 100) };
   });
   return { income, rows, left: income - sum(out), parcels: sum(out.filter((t) => t.parcels)) };
 }
@@ -615,7 +616,7 @@ function overLimits(s) {
   for (const m of s.months) {
     if (!m.entrada) continue;
     ['essencial', 'pessoal'].forEach((g, i) => {
-      const spent = s.byCategory.filter((r) => r.month === m.month && (group.get(r.category_id) || 'pessoal') === g).reduce((a, r) => a + r.total, 0);
+      const spent = s.byGroup.filter((r) => r.month === m.month && (r.bucket || group.get(r.category_id) || 'pessoal') === g).reduce((a, r) => a + r.total, 0);
       const over = spent - Math.round(m.entrada * SPLITS[splitName()][i] / 100);
       if (over > 0) out.set(`${m.month} ${g}`, over);
     });
@@ -834,6 +835,12 @@ const amount = (v, name = 'amount', rule = 'req') => input(name, moneyInput(v), 
 const req = (msg) => `data-req="${msg}"`;
 const kindPick = (k) => `<div class="seg wide">${[['gasto', 'Gasto'], ['entrada', 'Entrada']].map(([v, l]) => `<label><input type="radio" name="kind" value="${v}" ${v === k ? 'checked' : ''}>${l}</label>`).join('')}</div>`;
 const catOptions = (kind, id) => `<option value="">Sem categoria</option>${S.categories.filter((c) => c.kind === kind).map((c) => `<option value="${c.id}" ${c.id === id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}`;
+// Já vem com o tipo da categoria; a escolha da pessoa vale mais.
+const bucketPick = (x, hint) => `<div class="wide" id="bucket" role="radiogroup" aria-labelledby="bucketl" ${x.kind === 'gasto' ? '' : 'hidden'}><span id="bucketl">Tipo de gasto</span><div class="seg three">${Object.entries(GROUPS).map(([k, g]) => `<label><input type="radio" name="bucket" value="${k}" ${k === groupOfTx(x) ? 'checked' : ''}>${g[1]}</label>`).join('')}</div>${hint ? `<p class="muted small">${hint}</p>` : ''}</div>`;
+function syncBucket(form) {
+  $('#bucket', form).hidden = form.kind.value !== 'gasto';
+  if (!form.dataset.bucket) form.bucket.value = groupOf(S.categories.find((c) => c.id === Number(form.category_id.value)));
+}
 const option = (v, l, on) => `<option value="${v}" ${on ? 'selected' : ''}>${esc(l)}</option>`;
 const accountPick = (id, name = 'account_id') => `<select name="${name}">${option('', 'Sem conta', !id)}${S.accounts.map((a) => option(a.id, a.name, a.id === id)).join('')}</select>`;
 // Um só campo para conta ("a1") ou cartão ("c1").
@@ -922,6 +929,7 @@ function openForm({ title, body, submit = 'Salvar', save, buttons = [], done }) 
   form.onchange = (e) => {
     const el = e.target;
     if (el.name === 'kind' && form.category_id) form.category_id.innerHTML = catOptions(el.value);
+    if ($('#bucket', form)) { if (el.name === 'bucket') form.dataset.bucket = '1'; else if (el.name === 'kind' || el.name === 'category_id') syncBucket(form); }
     if ((el.dataset.money || el.dataset.balance) && el.value.trim() && !fieldError(el)) el.value = plainMoney.format(parseBalance(el.value) / 100);
   };
   // Depois do primeiro erro, o campo se corrige enquanto a pessoa digita.
@@ -931,7 +939,9 @@ function openForm({ title, body, submit = 'Salvar', save, buttons = [], done }) 
   return form;
 }
 const cents = (v, msg = 'Informe o valor, por exemplo 49,90.') => { const c = parseMoney(v); if (!(c > 0)) throw new Error(msg); return c; };
-const common = (f) => ({ kind: f.kind, description: f.description, amount: cents(f.amount), category_id: f.category_id ? Number(f.category_id) : null, method: f.method, ...sourceOf(f.source) });
+// Só guarda o tipo quando ele difere do da categoria; assim, mudar a categoria continua valendo para o resto.
+const bucketOfForm = (f) => (f.kind === 'gasto' && f.bucket && f.bucket !== groupOf(S.categories.find((c) => c.id === Number(f.category_id))) ? f.bucket : null);
+const common = (f) => ({ bucket: bucketOfForm(f), kind: f.kind, description: f.description, amount: cents(f.amount), category_id: f.category_id ? Number(f.category_id) : null, method: f.method, ...sourceOf(f.source) });
 
 const undoDelete = { label: 'Desfazer', run: () => api('POST', 'tx/0/undo').then(load) };
 function txForm(t, cardId) {
@@ -947,6 +957,7 @@ function txForm(t, cardId) {
     body: kindPick(x.kind) + field('Valor (R$)', amount(x.amount)) + field(`<span id="datel">Data</span>`, input('date', x.date, `type="date" ${req('Informe a data.')}`))
       + field('Descrição', input('description', x.description, `maxlength="120" autocomplete="off" ${req('Dê um nome, como Supermercado.')}`), 'wide')
       + field('Categoria', `<select name="category_id">${catOptions(x.kind, x.category_id)}</select>`) + field('Conta ou cartão', sourcePick(x))
+      + bucketPick(x, t?.parcels ? 'Vale para todas as parcelas.' : t?.recurring_id ? 'Vale só para este mês. Para mudar todos, edite em Fixos.' : '')
       + field('Forma', methodPick(x.method)) + field('<span id="invl">Fatura que vence em</span>', input('invoice', x.card_id && t ? t.month : '', `type="month" ${req('Escolha o mês da fatura.')}`))
       + (t ? '' : `<div class="seg wide" role="group" aria-label="Pagamento">${[['vista', 'À vista'], ['parcelado', 'Parcelado']].map(([v, l], i) => `<label><input type="radio" name="plan" value="${v}" ${i ? '' : 'checked'}>${l}</label>`).join('')}</div>
         <div class="wide plan" id="plan" hidden>${field('Número de parcelas', input('parcels', 2, `type="number" inputmode="numeric" min="2" max="120" ${req('Informe as parcelas.')}`))}${field('O valor informado é', '<select name="each"><option value="">O total da compra</option><option value="1">De cada parcela</option></select>')}${field('Lançar a partir da parcela', input('start', 1, `type="number" inputmode="numeric" min="1" max="120" ${req('Informe a parcela.')}`))}<p class="muted small" style="align-self:end;padding-bottom:10px">Se a compra já está em andamento, coloque a próxima parcela a pagar.</p><p class="plan-sum" id="psum" aria-live="polite"></p></div>`)
@@ -954,8 +965,9 @@ function txForm(t, cardId) {
     save,
     buttons: t ? [{ label: 'Excluir', danger: true, undo: undoDelete, done: `${t.description}: excluído.`, run: () => api('DELETE', `tx/${t.id}`) },
       ...(t.parcels && t.parcel < t.parcels ? [{ label: 'Excluir esta e as próximas', danger: true, undo: undoDelete, done: 'Parcelas excluídas.', run: () => api('DELETE', `tx/${t.id}`, { following: true }) }] : [])]
-      : [{ label: 'Salvar e lançar outro', run: (f) => save(f), keep: (el) => { el.amount.value = ''; el.description.value = ''; if (Number(el.start.value) > 1) { el.date.value = x.date; delete el.dataset.own; } el.plan.value = 'vista'; el.parcels.value = 2; el.start.value = 1; el.plan[0].dispatchEvent(new Event('change', { bubbles: true })); el.amount.focus(); } }],
+      : [{ label: 'Salvar e lançar outro', run: (f) => save(f), keep: (el) => { el.amount.value = ''; el.description.value = ''; delete el.dataset.bucket; syncBucket(el); if (Number(el.start.value) > 1) { el.date.value = x.date; delete el.dataset.own; } el.plan.value = 'vista'; el.parcels.value = 2; el.start.value = 1; el.plan[0].dispatchEvent(new Event('change', { bubbles: true })); el.amount.focus(); } }],
   });
+  if (x.bucket) form.dataset.bucket = '1';
   const plan = () => !t && form.plan.value === 'parcelado';
   const start = () => (plan() ? Math.max(1, Number(form.start.value) || 1) : 1);
   const syncCard = (reset) => {
@@ -1008,13 +1020,14 @@ function recurringForm(r) {
     body: kindPick(x.kind) + field('Descrição', input('description', x.description, `maxlength="120" autocomplete="off" ${req('Dê um nome, como Supermercado.')}`), 'wide')
       + field('Valor por mês (R$)', amount(x.amount)) + field('Quando cai', `<select name="rule">${option('fixo', 'Dia fixo do mês', !x.business_day)}${option('util', 'Dia útil do mês', !!x.business_day)}</select>`)
       + field('<span id="dlabel">Dia do mês</span>', input('day', x.day, `type="number" inputmode="numeric" min="1" max="31" ${req('Informe o dia.')}`))
-      + field('Categoria', `<select name="category_id">${catOptions(x.kind, x.category_id)}</select>`) + field('Conta ou cartão', sourcePick(x)) + field('Forma', methodPick(x.method))
+      + field('Categoria', `<select name="category_id">${catOptions(x.kind, x.category_id)}</select>`) + field('Conta ou cartão', sourcePick(x)) + field('Forma', methodPick(x.method)) + bucketPick(x)
       + field('Primeiro mês', input('start_month', x.start_month, `type="month" ${req('Escolha o mês.')}`)) + field('Último mês (opcional)', input('end_month', x.end_month, 'type="month"'))
       + '<p class="muted small wide" id="dates" aria-live="polite" hidden></p>'
       + (r ? '<p class="muted small wide">A mudança vale para os lançamentos em aberto deste mês em diante. O que já foi pago não muda.</p>' : ''),
     save: (f) => api(r ? 'PUT' : 'POST', r ? `recurring/${r.id}` : 'recurring', { ...common(f), day: Number(f.day), business_day: f.rule === 'util' ? Number(f.day) : null, start_month: f.start_month, end_month: f.end_month || null }),
     buttons: r ? [{ label: 'Excluir', danger: true, done: 'Excluído.', run: () => api('DELETE', `recurring/${r.id}`) }] : [],
   });
+  if (x.bucket) form.dataset.bucket = '1';
   const sync = () => { form.method.parentElement.hidden = form.source.value[0] === 'c'; };
   sync();
   form.source.addEventListener('change', sync);

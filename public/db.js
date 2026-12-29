@@ -62,8 +62,8 @@ const Banco = (() => {
     categories: { id, name: filled, kind, budget: opt(int(1)), bucket: opt((v) => ['essencial', 'pessoal', 'guardar'].includes(v)) },
     accounts: { id, name: filled, opening: signedInt },
     cards: { id, name: filled, closing_day: int(1, 31), due_day: int(1, 31), credit_limit: opt(int(1)), account_id: opt(id) },
-    recurring: { id, kind, description: str, amount: int(1), category_id: opt(id), method: str, day: int(1, 31), start_month: isMonth, end_month: opt(isMonth), account_id: opt(id), card_id: opt(id), business_day: opt(int(1, 15)) },
-    tx: { id, kind, description: str, amount: int(1), date: isDate, category_id: opt(id), method: str, paid: int(0, 1), group_id: opt((v) => str(v) && /^[\w-]+$/.test(v)), parcel: opt(int(1)), parcels: opt(int(1)), recurring_id: opt(id), recurring_month: opt(isMonth), account_id: opt(id), card_id: opt(id), month: isMonth },
+    recurring: { id, kind, description: str, amount: int(1), category_id: opt(id), method: str, day: int(1, 31), start_month: isMonth, end_month: opt(isMonth), account_id: opt(id), card_id: opt(id), business_day: opt(int(1, 15)), bucket: opt((v) => ['essencial', 'pessoal', 'guardar'].includes(v)) },
+    tx: { id, kind, description: str, amount: int(1), date: isDate, category_id: opt(id), method: str, paid: int(0, 1), group_id: opt((v) => str(v) && /^[\w-]+$/.test(v)), parcel: opt(int(1)), parcels: opt(int(1)), recurring_id: opt(id), recurring_month: opt(isMonth), account_id: opt(id), card_id: opt(id), month: isMonth, bucket: opt((v) => ['essencial', 'pessoal', 'guardar'].includes(v)) },
     recurring_gen: { recurring_id: id, month: isMonth },
     goals: { id, name: str, target: int(1), saved: int(0), deadline: opt(isMonth), reserve_months: opt(int(1, 24)), monthly_cost: opt(int(1)) },
   };
@@ -142,7 +142,7 @@ const Banco = (() => {
     const k = kindOf(b.kind), card = ref(d, 'cards', b.card_id);
     return {
       kind: k, description: text(b.description, 'a descrição'), amount: cents(b.amount), category_id: category(d, b.category_id, k),
-      method: card ? 'Crédito' : text(b.method, 'a forma de pagamento', 30), account_id: card ? null : ref(d, 'accounts', b.account_id), card_id: card,
+      method: card ? 'Crédito' : text(b.method, 'a forma de pagamento', 30), account_id: card ? null : ref(d, 'accounts', b.account_id), card_id: card, bucket: k === 'gasto' ? bucketOf(b) : null,
     };
   }
   function recurringFields(d, b) {
@@ -187,7 +187,7 @@ const Banco = (() => {
         const day = r.business_day ? businessDate(m, r.business_day) : dateIn(m, r.day);
         insert(d, 'tx', {
           kind: r.kind, description: r.description, amount: r.amount, date: day, category_id: r.category_id, method: r.method, paid: 0,
-          group_id: null, parcel: null, parcels: null, recurring_id: r.id, recurring_month: m, account_id: r.account_id, card_id: r.card_id, month: card ? invoiceMonth(card, day) : m,
+          group_id: null, parcel: null, parcels: null, recurring_id: r.id, recurring_month: m, account_id: r.account_id, card_id: r.card_id, month: card ? invoiceMonth(card, day) : m, bucket: r.bucket,
         });
       }
     }
@@ -221,13 +221,15 @@ const Banco = (() => {
   function state(d, m) {
     const year = m.slice(0, 4), now = today(), before = addMonths(`${year}-01`, -1);
     const months = Array.from({ length: 12 }, (_, i) => ({ month: `${year}-${pad(i + 1)}`, entrada: 0, gasto: 0 }));
-    const invoices = new Map(), cats = new Map(), used = new Map();
+    const invoices = new Map(), cats = new Map(), groups = new Map(), used = new Map();
     for (const t of d.tx) {
       if (t.month.slice(0, 4) === year) months[Number(t.month.slice(5)) - 1][t.kind] += t.amount;
       if (t.kind === 'gasto' && t.month >= before && t.month <= `${year}-12`) {
         const k = `${t.month} ${t.category_id}`;
         if (!cats.has(k)) cats.set(k, { month: t.month, category_id: t.category_id, total: 0 });
         cats.get(k).total += t.amount;
+        const g = `${k} ${t.bucket}`;
+        if (t.month.slice(0, 4) === year) groups.set(g, { month: t.month, category_id: t.category_id, bucket: t.bucket, total: (groups.get(g)?.total || 0) + t.amount });
       }
       if (t.card_id === null) continue;
       const k = `${t.card_id} ${t.month}`, v = 0 - signedAmount(t);
@@ -249,6 +251,8 @@ const Banco = (() => {
       invoices: [...invoices.values()].sort(by('month', 'card_id')),
       // Gasto por categoria em cada mês do ano, mais o dezembro anterior para comparar com janeiro.
       byCategory: [...cats.values()].sort(by('month', 'category_id')),
+      // O mesmo gasto separado também pelo tipo escolhido no lançamento, para os limites do salário.
+      byGroup: [...groups.values()].sort(by('month', 'category_id', 'bucket')),
       installments: installments(d),
       unassigned: d.tx.filter((t) => !t.paid && t.account_id === null && t.card_id === null).length,
       recurring: [...d.recurring].sort(by('kind', 'day', 'id')),
@@ -295,6 +299,8 @@ const Banco = (() => {
       // Compra que continua na mesma fatura mantém a situação de pagamento dela.
       const same = card && old.card_id === card && old.month === m;
       Object.assign(old, f, { account_id: same ? old.account_id : f.account_id, date: day, month: m, paid: card ? (same ? old.paid : 0) : b.paid ? 1 : 0 });
+      // O tipo é da compra: vale para todas as parcelas.
+      if (old.group_id && f.kind === 'gasto') for (const t of d.tx) if (t.group_id === old.group_id && t.kind === 'gasto') t.bucket = f.bucket;
     },
     'POST tx/paid': (d, key, b) => { const t = find(d, 'tx', key); need(!t.card_id, 'Compras no cartão são pagas pela fatura.'); t.paid = b.paid ? 1 : 0; },
     'DELETE tx': (d, key, b) => {
