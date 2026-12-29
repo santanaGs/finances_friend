@@ -59,7 +59,7 @@ const Banco = (() => {
   const opt = (f) => (v) => v === null || f(v);
   const id = int(1), signedInt = int(-Number.MAX_SAFE_INTEGER);
   const TABLES = {
-    categories: { id, name: filled, kind, budget: opt(int(1)) },
+    categories: { id, name: filled, kind, budget: opt(int(1)), bucket: opt((v) => ['essencial', 'pessoal', 'guardar'].includes(v)) },
     accounts: { id, name: filled, opening: signedInt },
     cards: { id, name: filled, closing_day: int(1, 31), due_day: int(1, 31), credit_limit: opt(int(1)), account_id: opt(id) },
     recurring: { id, kind, description: str, amount: int(1), category_id: opt(id), method: str, day: int(1, 31), start_month: isMonth, end_month: opt(isMonth), account_id: opt(id), card_id: opt(id), business_day: opt(int(1, 15)) },
@@ -75,7 +75,8 @@ const Banco = (() => {
     for (const [k, names] of Object.entries({
       gasto: ['Moradia', 'Contas da casa', 'Mercado', 'Restaurantes e delivery', 'Transporte', 'Saúde', 'Educação', 'Lazer', 'Assinaturas', 'Compras', 'Outros'],
       entrada: ['Salário', 'Renda extra', 'Outras entradas'],
-    })) for (const name of names) insert(d, 'categories', { name, kind: k, budget: null });
+    })) for (const name of names) insert(d, 'categories', { name, kind: k, budget: null, bucket: null });
+    insert(d, 'categories', { name: 'Reserva', kind: 'gasto', budget: null, bucket: 'guardar' });
     return d;
   }
   // Aceita só o que as telas sabem mostrar: tipos certos, códigos únicos e referências que existem.
@@ -155,6 +156,7 @@ const Banco = (() => {
     name: text(b.name, 'o nome', 40), closing_day: dayOf(b.closing_day, 'fechamento'), due_day: dayOf(b.due_day, 'vencimento'),
     credit_limit: b.credit_limit == null ? null : cents(b.credit_limit, 'um limite'), account_id: ref(d, 'accounts', b.account_id),
   });
+  const bucketOf = (b) => { const v = b.bucket ?? null; need(v === null || ['essencial', 'pessoal', 'guardar'].includes(v), 'Tipo de gasto inválido.'); return v; };
   const budgetOf = (b) => (b.budget == null ? null : cents(b.budget, 'um limite'));
   const uniqueCategory = (d, name, k, self) => need(!d.categories.some((c) => c.name === name && c.kind === k && c.id !== self), 'Já existe uma categoria com esse nome.');
   function goalFields(b) {
@@ -340,8 +342,8 @@ const Banco = (() => {
       for (const t of open) { t.paid = 1; t.account_id = account; }
     },
     'POST cards/unpay': (d, key, b) => { find(d, 'cards', key); month(b.month); for (const t of d.tx) if (t.card_id === key && t.month === b.month) { t.paid = 0; t.account_id = null; } },
-    'POST categories': (d, _, b) => { const f = { name: text(b.name, 'o nome', 40), kind: kindOf(b.kind), budget: budgetOf(b) }; uniqueCategory(d, f.name, f.kind); insert(d, 'categories', f); },
-    'PUT categories': (d, key, b) => { const c = find(d, 'categories', key), f = { name: text(b.name, 'o nome', 40), budget: budgetOf(b) }; uniqueCategory(d, f.name, c.kind, key); Object.assign(c, f); },
+    'POST categories': (d, _, b) => { const f = { name: text(b.name, 'o nome', 40), kind: kindOf(b.kind), budget: budgetOf(b), bucket: bucketOf(b) }; uniqueCategory(d, f.name, f.kind); insert(d, 'categories', f); },
+    'PUT categories': (d, key, b) => { const c = find(d, 'categories', key), f = { name: text(b.name, 'o nome', 40), budget: budgetOf(b), bucket: bucketOf(b) }; uniqueCategory(d, f.name, c.kind, key); Object.assign(c, f); },
     'DELETE categories': (d, key) => remove(d, 'categories', key),
     'POST goals': (d, _, b) => {
       const saved = b.saved ?? 0;

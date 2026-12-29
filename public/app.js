@@ -212,6 +212,8 @@ function tourSteps() {
       <p>Em compras divididas, escolha <b>Parcelado</b>: cada parcela entra no mês certo. Se já começou a pagar, informe em qual parcela está.</p>`],
     ['No cartão, vale o mês da fatura', `<p>A compra conta no mês em que você paga a fatura, não no dia da compra.</p><div class="demo"><ol class="flow"><li><span class="muted">Você compra</span><b>20 de janeiro</b></li><li><span class="muted">Fatura fecha</span><b>25 de janeiro</b></li><li class="on"><span class="muted">Conta em</span><b>fevereiro</b></li></ol></div>
       <p>Quando pagar, toque em <b>Pagar fatura</b>. As compras ficam pagas e o valor sai do saldo da conta que você escolher.</p>`],
+    ['Divida o que entra', `<p>Uma referência simples para quem está começando:</p><div class="demo"><dl class="split-mini" style="margin:0"><div><dt>Essenciais</dt><dd>50%</dd></div><div><dt>Pessoais</dt><dd>30%</dd></div><div><dt>Guardar</dt><dd>20%</dd></div></dl></div>
+      <p>Em <b>Planejamento</b>, você vê quanto isso dá do seu salário e como está hoje. Não consegue guardar 20%? Comece com 10%, ou até menos.</p>`],
     ['Acompanhe e guarde uma cópia', points(
       point('pie', 'Análise', 'Mostra para onde seu dinheiro vai. No celular, abra pelo Resumo.'),
       point('layers', 'Parcelas', 'Mostra o que falta pagar e quando termina. No celular, abra por Contas.'),
@@ -309,9 +311,9 @@ const views = {
       <dl class="parts"><div><dt class="plain">Entradas</dt><dd>${money(income)}</dd></div>${parts.map((p) => `<div><dt style="--c:${p[2]}">${p[0]}</dt><dd>${money(p[1])}</dd></div>`).join('')}</dl>
     </section>
     <div class="cols">
-      <section class="panel"><div class="head"><h2>Para onde vai o dinheiro</h2><button class="link" data-tab="analise">Ver análise</button></div>
+      <div class="stack"><section class="panel"><div class="head"><h2>Para onde vai o dinheiro</h2><button class="link" data-tab="analise">Ver análise</button></div>
         ${cats.length ? topCats.map(([id, v]) => meter(id, v, max, spent)).join('') + (cats.length > topCats.length ? `<button class="link" style="margin:4px 0 0 -10px" data-tab="analise">Ver mais ${cats.length - topCats.length} ${cats.length - topCats.length === 1 ? 'categoria' : 'categorias'}</button>` : '') : `<div class="empty">Nenhum gasto em ${mName(month)}. Comece pelas contas que se repetem, como aluguel e internet: você cadastra uma vez e elas aparecem todo mês.<br><button data-act="recurring">Cadastrar gasto fixo</button></div>`}
-      </section>
+      </section>${divisionCard()}</div>
       <div class="stack"><section class="panel"><div class="head"><h2>Contas a pagar</h2></div>
         ${bills.length ? `<ul class="steps">${bills.map((t) => {
           const late = t.date < S.today;
@@ -440,9 +442,10 @@ const views = {
     const total = S.categories.reduce((a, c) => a + (c.budget || 0), 0);
     const cats = (kind) => list(S.categories.filter((c) => c.kind === kind).map((c) => {
       const v = spent(c.id), over = c.budget && v > c.budget;
-      return row({ icon: kind === 'entrada' ? 'income' : CAT_ICONS[c.name] || 'tag', title: esc(c.name), late: over, meta: kind === 'entrada' ? '' : !c.budget ? 'Sem limite' : over ? `Passou ${money(v - c.budget)} do limite de ${money(c.budget)}` : `Limite de ${money(c.budget)}, restam ${money(c.budget - v)}`, value: money(v), attrs: `data-edit-category="${c.id}"` });
+      return row({ icon: kind === 'entrada' ? 'income' : CAT_ICONS[c.name] || 'tag', title: esc(c.name), late: over, meta: kind === 'entrada' ? '' : `${GROUPS[groupOf(c)][0]}. ` + (!c.budget ? 'Sem limite' : over ? `Passou ${money(v - c.budget)} do limite de ${money(c.budget)}` : `Limite de ${money(c.budget)}, restam ${money(c.budget - v)}`), value: money(v), attrs: `data-edit-category="${c.id}"` });
     }));
-    return `<section class="panel"><div class="head"><h2>Reserva de emergência</h2>${g ? `<div class="actions"><button data-edit-goal="${g.id}">Editar plano</button><button data-move="${g.id}">Guardar ou retirar</button></div>` : ''}</div>
+    return `${divisionPanel()}
+    <section class="panel"><div class="head"><h2>Reserva de emergência</h2>${g ? `<div class="actions"><button data-edit-goal="${g.id}">Editar plano</button><button data-move="${g.id}">Guardar ou retirar</button></div>` : ''}</div>
       ${g ? `<div class="hero"><div class="stat"><span class="muted">Você está coberto por</span><b style="font-size:32px">${covers(g)}</b></div><div class="side"><span class="muted">Guardado</span><b>${money(g.saved)}</b><span class="muted small">de ${money(g.target)}</span></div></div>${progress(g)}<p class="muted small">${goalInfo(g)}. Plano: ${g.reserve_months} ${g.reserve_months === 1 ? 'mês' : 'meses'} de ${money(g.monthly_cost)}.</p>`
         : `<div class="empty">Dinheiro separado para imprevistos, como perder a renda ou um problema de saúde. O comum é guardar de 3 a 6 meses do que você gasta; quem tem renda variável costuma preferir de 6 a 12.<br><button data-act="reserve">${ic('shield')}Planejar minha reserva</button></div>`}
     </section>
@@ -475,6 +478,62 @@ function drawTx() {
   const inc = sum(rows.filter((t) => t.kind === 'entrada')), out = sum(rows.filter((t) => t.kind === 'gasto'));
   $('#txs').innerHTML = rows.length ? `<p class="muted small" style="margin-top:14px">${rows.length} ${rows.length === 1 ? 'lançamento' : 'lançamentos'}. Entradas: ${money(inc)}. Gastos: ${money(out)}.</p>${[...byDay].map(([d, ts]) => `<h3 class="day" style="margin:0">${dayName(d)}</h3>${list(ts.map((t) => row({ icon: catIcon(t), title: esc(t.description), meta: [esc(catName(t.category_id)), esc(sourceName(t) || t.method), nth(t)].filter(Boolean).join(', '), value: signedMoney(t), cls: t.kind === 'entrada' ? 'plus' : '', attrs: `data-edit-tx="${t.id}"`, act: t.card_id ? `<span class="act muted">${t.paid ? 'Fatura paga' : `Fatura de ${mName(t.month)}`}</span>` : paidButton(t) })))}`).join('')}`
     : `<div class="empty">${S.tx.length ? 'Nenhum lançamento com esses filtros.<br><button data-act="clear">Limpar filtros</button>' : `Nenhum lançamento em ${mName(month)}.<br><button data-act="tx">${ic('plus')}Novo lançamento</button>`}</div>`;
+}
+
+// ---------- divisão do salário ----------
+const GROUPS = {
+  essencial: ['Essencial', 'Essenciais', 'home', 'Moradia, comida, contas, transporte e saúde'],
+  pessoal: ['Pessoal', 'Pessoais', 'smile', 'Lazer, restaurantes, compras e assinaturas'],
+  guardar: ['Guardar', 'Guardar', 'shield', 'Reserva, metas e investimentos'],
+};
+const GROUP_OF = {
+  Moradia: 'essencial', 'Contas da casa': 'essencial', Mercado: 'essencial', Transporte: 'essencial', 'Saúde': 'essencial', 'Educação': 'essencial',
+  Reserva: 'guardar', 'Reserva de emergência': 'guardar', Investimentos: 'guardar', 'Poupança': 'guardar',
+};
+// Vale o tipo escolhido na categoria; sem escolha, um palpite pelo nome.
+const groupOf = (c) => c?.bucket || GROUP_OF[c?.name] || 'pessoal';
+const SPLITS = { '50-30-20': [50, 30, 20], '60-30-10': [60, 30, 10] };
+const splitName = () => (SPLITS[localStorage.getItem('gastos-divisao')] ? localStorage.getItem('gastos-divisao') : '50-30-20');
+function division() {
+  const income = sum(S.tx.filter((t) => t.kind === 'entrada')), out = S.tx.filter((t) => t.kind === 'gasto');
+  const rows = Object.keys(GROUPS).map((k, i) => {
+    const goal = SPLITS[splitName()][i];
+    return { k, goal, value: sum(out.filter((t) => groupOf(S.categories.find((c) => c.id === t.category_id)) === k)), target: Math.round(income * goal / 100) };
+  });
+  return { income, rows, left: income - sum(out), parcels: sum(out.filter((t) => t.parcels)) };
+}
+function splitRow(r, income, left, max) {
+  const save = r.k === 'guardar', over = !save && r.value > r.target, gap = r.target - r.value;
+  const info = save
+    ? gap <= 0 ? 'Você chegou à referência' : `Faltam ${money(gap)} para a referência${left > 0 ? `. Ainda sobram ${money(left)} no mês` : ''}`
+    : over ? `Passou ${money(-gap)} da referência` : `Restam ${money(gap)} até a referência`;
+  return `<li><span class="ico">${ic(GROUPS[r.k][2])}</span><div class="grow"><span class="row"><b>${GROUPS[r.k][1]}</b><b class="num">${money(r.value)}</b></span><span class="row muted small"><span>${GROUPS[r.k][3]}</span><span class="num">${share(r.value, income)} do que entra</span></span>
+    <span class="bullet ${over ? 'over' : ''}"><u style="width:${r.target / max * 100}%"></u><i style="width:${r.value / max * 100}%"></i><s style="left:${r.target / max * 100}%"></s></span>
+    <span class="row small"><span class="${save && gap <= 0 ? 'free' : 'muted'}">${info}</span><span class="muted num">${save ? 'Pelo menos' : 'Até'} ${r.goal}%, ${money(r.target)}</span></span></div></li>`;
+}
+function divisionPanel() {
+  const { income, rows, left, parcels } = division(), name = splitName();
+  const pick = `<select id="split" aria-label="Referência">${option('50-30-20', '50-30-20, a mais usada', name === '50-30-20')}${option('60-30-10', '60-30-10, para começar', name === '60-30-10')}</select>`;
+  const head = `<div class="head"><div><h2>Como dividir o que entra</h2><p class="muted small">Uma referência simples: ${SPLITS[name][0]}% para o essencial, ${SPLITS[name][1]}% para gastos pessoais e ${SPLITS[name][2]}% para guardar.</p></div>${pick}</div>`;
+  if (!income) return `<section class="panel">${head}<div class="empty">Cadastre seu salário, já com os descontos, para ver quanto isso dá em reais e comparar com o que você gasta.<br><button data-act="recurring">Cadastrar salário</button></div></section>`;
+  const max = Math.max(...rows.flatMap((r) => [r.value, r.target])), saved = rows[2].value, ten = Math.round(income / 10), reserve = S.goals.find((g) => g.reserve_months), p = parcels / income;
+  const tips = [
+    ['shield', 'Guarde assim que receber', saved >= ten ? `Você já separou ${share(saved, income)} do que entra em ${mName(month)}. Fazer isso no dia do salário evita gastar antes.` : `Comece com 10%, que hoje são ${money(ten)}, no dia do salário. Se pesar, comece com menos: guardar todo mês importa mais que o valor.`],
+    ['bolt', 'Juros altos vêm primeiro', 'Se você deve no rotativo do cartão ou no cheque especial, quite isso antes de completar a reserva. E pague sempre a fatura inteira.'],
+    ['layers', 'Dívidas em até 30% da renda', `Some parcelas, empréstimos e financiamentos. ${parcels ? `Só as parcelas lançadas em ${mName(month)} são ${share(parcels, income)} do que entra${p > 0.3 ? ': evite novas até algumas terminarem' : ''}.` : `Não há parcelas lançadas em ${mName(month)}.`}`],
+    ['target', 'Monte uma reserva de 3 a 6 meses', reserve ? `Seu plano é de ${reserve.reserve_months} ${reserve.reserve_months === 1 ? 'mês' : 'meses'} do essencial, e você já cobre ${covers(reserve)}.` : 'É o que você precisa para viver esse tempo sem renda. Com renda variável, o comum é mirar de 6 a 12. Planeje a sua logo abaixo.'],
+  ];
+  return `<section class="panel">${head}<ul class="split-list">${rows.map((r) => splitRow(r, income, left, max)).join('')}</ul>
+    <p class="muted small">Valores de ${mYear(month)}. Uma categoria está no grupo errado? Clique nela, em Limites por categoria, e mude.</p>
+    <h3 class="cap">Por onde começar</h3><ul class="points tips">${tips.map(([i, t, x]) => `<li><span class="ico">${ic(i)}</span><span class="grow"><b>${t}</b><span class="muted">${x}</span></span></li>`).join('')}</ul>
+    <p class="muted small" style="margin-top:16px">São regras gerais de educação financeira, não uma recomendação para o seu caso. Se o essencial não couber, ajuste aos poucos. Fontes: <a href="https://www.sicoob.com.br/web/blog/b/regra-50-30-20" target="_blank" rel="noopener noreferrer">Sicoob</a> e <a href="https://borainvestir.b3.com.br/objetivos-financeiros/organizar-as-contas/qual-o-valor-maximo-da-renda-que-uma-pessoa-pode-comprometer/" target="_blank" rel="noopener noreferrer">B3</a>.</p></section>`;
+}
+// Versão curta, no Resumo.
+function divisionCard() {
+  const { income, rows } = division();
+  if (!income) return '';
+  return `<section class="panel"><div class="head" style="margin-bottom:4px"><h2>Como você divide o que entra</h2><button class="link" data-tab="planejar">Ver dicas</button></div>
+    <dl class="split-mini">${rows.map((r) => `<div><dt>${GROUPS[r.k][1]}</dt><dd>${share(r.value, income)}</dd><dd class="muted small">${r.k === 'guardar' ? 'mínimo' : 'até'} ${r.goal}%</dd></div>`).join('')}</dl></section>`;
 }
 
 // ---------- análise ----------
@@ -871,11 +930,12 @@ function categoryForm(c) {
   openForm({
     title: c ? 'Editar categoria' : 'Nova categoria', done: 'Categoria salva.',
     body: (c ? '' : kindPick('gasto')) + field('Nome', input('name', c?.name, `maxlength="40" autocomplete="off" ${req('Dê um nome à categoria.')}`), 'wide')
-      + (c?.kind === 'entrada' ? '' : field('Limite de gasto por mês (R$, opcional)', amount(c?.budget, 'budget', 'opt'), 'wide')),
+      + (c?.kind === 'entrada' ? '' : field('Limite de gasto por mês (R$, opcional)', amount(c?.budget, 'budget', 'opt'), 'wide')
+        + field('Tipo de gasto', `<select name="bucket">${Object.entries(GROUPS).map(([k, x]) => option(k, `${x[0]}: ${x[3].toLowerCase()}`, k === groupOf(c))).join('')}</select>`, 'wide')),
     save: (f) => {
       const kind = c?.kind || f.kind;
       const budget = kind === 'gasto' && f.budget?.trim() ? cents(f.budget, 'Informe o limite, por exemplo 800,00, ou deixe em branco.') : null;
-      return api(c ? 'PUT' : 'POST', c ? `categories/${c.id}` : 'categories', { name: f.name, kind, budget });
+      return api(c ? 'PUT' : 'POST', c ? `categories/${c.id}` : 'categories', { name: f.name, kind, budget, bucket: kind === 'gasto' ? f.bucket : null });
     },
     buttons: c ? [{ label: 'Excluir', danger: true, done: 'Excluído.', run: () => api('DELETE', `categories/${c.id}`) }] : [],
   });
@@ -970,6 +1030,7 @@ document.addEventListener('click', (e) => {
 });
 document.addEventListener('change', (e) => {
   const t = e.target;
+  if (t.id === 'split') { localStorage.setItem('gastos-divisao', t.value); render(); $('#split')?.focus(); }
   if (t.id === 'pfilter') { planFilter = t.value; render(); $('#pfilter')?.focus(); }
   if (t.id === 'fkind') { filter.kind = t.value; drawTx(); }
   if (t.id === 'fcat') { filter.cat = t.value; drawTx(); }
