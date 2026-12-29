@@ -218,7 +218,7 @@ const MAIN_TABS = ['resumo', 'lancamentos', 'contas', 'planejar'];
 const tabLinks = () => Object.entries(TABS).map(([k, [l, s, i]]) => `<a href="#${k}/${month}" data-tab="${k}" class="${MAIN_TABS.includes(k) ? '' : 'extra'}" aria-label="${l}" ${k === tab ? 'aria-current="page"' : ''}>${ic(i)}<span class="l">${l}</span><span class="s">${s}</span></a>`).join('');
 function openMenu() {
   const m = $('#menu');
-  m.innerHTML = `<div class="drawer"><div class="head"><p class="brand">Meus gastos</p><button data-act="closeMenu" aria-label="Fechar menu">${ic('x')}</button></div><nav aria-label="Todas as seções">${tabLinks()}</nav><div class="look"><p class="muted small">Aparência</p>${themePick('tema-menu', true)}</div></div>`;
+  m.innerHTML = `<div class="drawer"><div class="head"><p class="brand">Meus gastos</p><button data-act="closeMenu" aria-label="Fechar menu">${ic('x')}</button></div><nav aria-label="Todas as seções">${tabLinks()}</nav><button class="item" data-act="install">${ic('device')}Adicionar app à tela inicial</button><div class="look"><p class="muted small">Aparência</p>${themePick('tema-menu', true)}</div></div>`;
   m.showModal();
   ($('[aria-current]', m) || m).focus();
 }
@@ -280,7 +280,7 @@ const installed = () => navigator.standalone === true || matchMedia('(display-mo
 const needsInstall = () => isIOS && !installed();
 // O Chrome avisa quando dá para instalar com um toque; nos outros, fica o passo a passo.
 let installEvent = null;
-addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvent = e; localStorage.removeItem('gastos-instalado'); const box = $('#dialog .install'); if ($('#dialog').open && box) box.outerHTML = installSteps(isIOS || isAndroid); else if (S && !$('#dialog').open) render(); });
+addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvent = e; localStorage.removeItem('gastos-instalado'); const box = $('#dialog .install'); if ($('#dialog').open && box) box.outerHTML = installSteps(!$('[name=os]', box)); else if (S && !$('#dialog').open) render(); });
 addEventListener('appinstalled', () => { installEvent = null; localStorage.setItem('gastos-instalado', '1'); if (S) render(); toast('Instalado. Procure o ícone Gastos na tela inicial.'); });
 async function installNow() {
   const e = installEvent;
@@ -297,15 +297,15 @@ function installSteps(only) {
     <div data-os="android" ${on === 'android' ? '' : 'hidden'}>${now}${stepList('Abra este site no <b>Chrome</b>.', 'Toque nos <b>três pontos</b>, no canto da tela.', 'Toque em <b>Adicionar à tela inicial</b> e depois em <b>Instalar</b>.', 'Abra pelo ícone <b>Gastos</b>.')}<p class="muted small">Seus dados continuam os mesmos no Chrome e no aplicativo.</p></div>
     <div data-os="ios" ${on === 'ios' ? '' : 'hidden'}>${stepList('Abra este site no <b>Safari</b>.', 'Toque em <b>Compartilhar</b>, o quadrado com uma seta para cima. Se não aparecer, toque antes nos <b>três pontos</b>.', 'Role e toque em <b>Adicionar à Tela de Início</b>. Se aparecer <b>Abrir como App Web</b>, deixe ligado.', 'Toque em <b>Adicionar</b> e abra pelo ícone <b>Gastos</b>.')}<p class="muted small">${S.tx.length || S.accounts.length ? 'O aplicativo começa vazio, separado do Safari. Baixe uma cópia aqui e restaure por lá.' : 'Faça isso antes de começar: o que você lançar no Safari não aparece no aplicativo, e o Safari pode apagar dados de sites que ficam dias sem uso.'}</p></div></div>`;
 }
-// "then" roda ao fechar: na primeira visita, é o guia de como usar.
-function installForm(then) {
+// "then" roda ao fechar: na primeira visita, é o guia de como usar. "both" mostra Android e iPhone, para ajudar outra pessoa.
+function installForm(then, both) {
   const d = $('#dialog');
   if ($('#toast', d)) document.body.append($('#toast'));
-  d.innerHTML = `<form method="dialog"><header><h2 id="dtitle">Coloque na tela inicial</h2><button aria-label="Fechar">${ic('x')}</button></header><p class="wide">Abre como aplicativo e funciona sem internet. Seus dados ficam só no seu aparelho: não temos acesso a eles.</p><div class="wide">${installSteps(isIOS || isAndroid)}</div><div class="actions wide"><button>${then ? 'Agora não' : 'Entendi'}</button></div></form>`;
+  d.innerHTML = `<form method="dialog"><header><h2 id="dtitle">Adicionar app à tela inicial</h2><button aria-label="Fechar">${ic('x')}</button></header><p class="wide">Abre como aplicativo e funciona sem internet. Seus dados ficam só no seu aparelho: não temos acesso a eles.</p><div class="wide">${installSteps(!both && (isIOS || isAndroid))}</div><div class="actions wide"><button>${then ? 'Agora não' : 'Entendi'}</button></div></form>`;
   d.addEventListener('close', () => { localStorage.setItem('gastos-instalar', 'visto'); if (then) then(); }, { once: true });
   d.showModal();
 }
-const installPanel = () => (installed() ? '' : `<section class="panel"><div class="head"><h2>Usar como aplicativo</h2></div><p class="muted">Ícone na tela inicial, tela cheia e uso sem internet.</p><div class="actions" style="justify-content:start;margin-top:14px"><button data-act="install">${ic('device')}Ver passo a passo</button></div></section>`);
+const installPanel = () => (installed() ? '' : `<section class="panel wide-only"><div class="head"><h2>Usar como aplicativo</h2></div><p class="muted">Ícone na tela inicial, tela cheia e uso sem internet.</p><div class="actions" style="justify-content:start;margin-top:14px"><button data-act="install">${ic('device')}Ver passo a passo</button></div></section>`);
 // ---------- novidades ----------
 const newsPanel = () => `<section class="panel"><div class="head" style="margin:0"><div><h2>Novidades</h2><p class="muted small">Última versão: ${NEWS[0].date}</p></div><button data-act="news">Ver novidades</button></div></section>`;
 // Um item pode ter um botão que leva à tela: o quarto campo é o nome dele em NEWS_GO.
@@ -1508,7 +1508,7 @@ function moveForm(g, value) {
 
 const ACTS = {
   plan: () => { txForm(null, Number(planFilter.match(/^c(\d+)/)?.[1]) || S.cards[0]?.id); $('#dialog form').plan[1].click(); },
-  tour, newsGo: (d) => { $('#dialog').close(); NEWS_GO[d.to]().run(); }, privacy: privacyForm, install: () => installForm(), news: () => newsForm(), update: () => location.reload(), installNow: () => guard(installNow()), tx: () => txForm(), reserve: () => reserveForm(),
+  tour, newsGo: (d) => { $('#dialog').close(); NEWS_GO[d.to]().run(); }, privacy: privacyForm, install: () => { $('#menu').close(); installForm(null, true); }, news: () => newsForm(), update: () => location.reload(), installNow: () => guard(installNow()), tx: () => txForm(), reserve: () => reserveForm(),
   csv: () => { const y = month.slice(0, 4); guard(api('GET', `export.csv?year=${y}`).then((t) => download(`gastos-${y}.csv`, 'text/csv;charset=utf-8', t))); },
   snooze: () => { localStorage.setItem('gastos-adiar', String(Date.now() + 7 * 864e5)); render(); },
   clear: () => { Object.assign(filter, { q: '', cat: '', kind: '' }); render(); },

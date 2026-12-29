@@ -3,6 +3,9 @@
 // quem estiver com o site aberto recebe o aviso para atualizar e, depois, vê a lista uma vez.
 // O quarto campo de um item, opcional, põe um botão que leva à tela (veja NEWS_GO em app.js).
 const NEWS = [
+  { v: 9, date: '29 de dezembro de 2026', items: [
+    ['device', 'Adicione o app à tela inicial', 'O passo a passo para Android e iPhone agora fica no Menu, na barra de baixo do celular.'],
+  ] },
   { v: 8, date: '29 de dezembro de 2026', items: [
     ['menu', 'Menu com todas as telas no celular', 'Toque em Menu, na barra de baixo, para abrir Fixos, Análise, Onde economizar, Parcelas e Dicas. A escolha entre claro e escuro também fica lá.'],
   ] },
