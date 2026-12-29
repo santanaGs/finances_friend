@@ -1,1 +1,24 @@
 # finances_friend
+
+Controle de gastos que roda inteiro no navegador: contas, cartões e faturas, compras parceladas, gastos fixos, análise por categoria, metas e reserva de emergência.
+
+## Onde ficam os dados
+
+- Só no navegador de quem usa (IndexedDB). Não há login, servidor de dados nem estatísticas de uso, e o site é impedido de enviar dados para outros endereços.
+- Cada navegador tem os seus dados: eles não passam do computador para o celular sozinhos.
+- Limpar os dados do navegador apaga tudo. Em Planejamento, use **Baixar cópia** e, para recuperar ou mudar de aparelho, **Restaurar cópia**.
+- No iPhone, adicione o site à Tela de Início antes de começar e use sempre por lá.
+
+## Publicar na Vercel
+
+Importe este repositório na Vercel e publique. O `vercel.json` já define tudo: não há build nem variáveis de ambiente.
+
+## Rodar no computador
+
+`npx serve public`
+
+## Arquivos
+
+- `public/db.js`: banco e regras (faturas, parcelas, fixos, dias úteis).
+- `public/app.js`: telas.
+- `public/sw.js`: funcionamento sem internet.
