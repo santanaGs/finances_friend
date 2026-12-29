@@ -85,6 +85,8 @@ header button { white-space: nowrap; }
 /* O número principal do mês é o único bloco colorido da tela. */
 .panel.top { background: light-dark(#1e40af, #203a80); color: #fff; } .top .muted, .top .parts dt { color: rgb(255 255 255 / .82); }
 .more-list { margin-top: 12px; border-top: 1px solid var(--grid); } .more-list summary { color: var(--accent); font-weight: 500; font-size: var(--t15); padding: 12px 0 4px; } .more-list > p { margin: 4px 0; }
+/* Contas a pagar: aberta, a lista segue direto, sem o texto "Mais x contas". */
+.more-list[data-plan=bills][open] { margin-top: 0; } .more-list[data-plan=bills][open] > summary { display: none; }
 
 /* Resumo: para onde vai cada real que entra */
 .hero { display: flex; justify-content: space-between; align-items: end; flex-wrap: wrap; gap: 12px 40px; }
