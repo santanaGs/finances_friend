@@ -50,7 +50,7 @@ nav a:focus-visible { outline-offset: -3px; }
 nav [data-tab=analise] { margin-top: 24px; }
 .narrow-only { display: none; }
 nav .s, .more { display: none; }
-#menu { width: min(300px, 84vw); max-width: none; height: 100dvh; max-height: none; margin: 0 0 0 auto; padding: 0; border-radius: 20px 0 0 20px; }
+#menu { width: min(300px, 84vw); max-width: none; height: 100dvh; max-height: none; margin: 0 auto 0 0; padding: 0; border-radius: 0 20px 20px 0; }
 .drawer { min-height: 100%; display: flex; flex-direction: column; padding: calc(16px + env(safe-area-inset-top)) 12px calc(20px + env(safe-area-inset-bottom)); } .drawer .head { margin: 0 0 12px; flex-wrap: nowrap; } .drawer .head button { width: 44px; padding: 0; background: none; } .drawer .brand { display: block; padding: 0 12px; } .drawer nav a { min-height: 48px; } .look { margin-top: auto; padding: 20px 12px 0; } .look p { margin-bottom: 8px; } .look .seg.icons label { min-height: 44px; }
 
 .page { min-width: 0; padding: 28px clamp(20px, 3vw, 40px) 64px; max-width: 1120px; width: 100%; margin: 0 auto; }
@@ -253,7 +253,7 @@ form.tour { display: block; } form.tour > header { margin: -8px 0 16px; gap: 24p
 
 @media (prefers-reduced-motion: no-preference) {
   dialog[open] { animation: rise 200ms ease-out; } #toast { animation: fade 160ms ease-out; }
-  #menu[open] { animation: slide 200ms ease-out; } @keyframes slide { from { transform: translateX(100%); } }
+  #menu[open] { animation: slide 200ms ease-out; } @keyframes slide { from { transform: translateX(-100%); } }
   @keyframes rise { from { opacity: 0; transform: translateY(12px); } }
   @keyframes fade { from { opacity: 0; } }
 }
