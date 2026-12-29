@@ -486,7 +486,7 @@ const views = {
     const paid = Math.max(0, spent - toPay);
     const reserve = S.goals.find((g) => g.reserve_months);
     const parts = [['Já pago', paid, 'var(--out)'], ['Ainda a pagar', toPay, 'color-mix(in srgb, var(--out) 45%, var(--surface))'], ...(left > 0 ? [['Sobra', left, 'var(--track)']] : [])];
-    return `${firstSteps()}${backupNote()}
+    return `${firstSteps()}${closingNote()}${backupNote()}
     <section class="panel">
       <div class="hero"><div><h2 class="muted" style="font-weight:500">${left < 0 ? 'Falta' : 'Sobra'} em ${mYear(month)}</h2><b>${money(Math.abs(left))}</b><span class="muted">${note}</span></div>
       ${S.accounts.length ? `<div class="side"><span class="muted">Em conta hoje</span><b>${money(S.accounts.reduce((a, c) => a + c.balance, 0))}</b></div>` : ''}</div>
@@ -527,7 +527,7 @@ const views = {
     for (const t of out) { const n = sourceName(t) || 'Não informado'; by.set(n, (by.get(n) || 0) + t.amount); }
     const sources = [...by].sort((a, b) => b[1] - a[1]);
     const big = [...out].sort((a, b) => b.amount - a.amount).slice(0, 6), diff = versus(total);
-    return `<section class="panel">
+    return `${closingBar()}<section class="panel">
       <div class="hero"><div><h2 class="muted" style="font-weight:500">Já comprometido em ${mYear(month)}</h2><b>${money(tied)}</b><span class="muted">em fixos e parcelas${income ? `, ${share(tied, income)} do que entra no mês` : ''}</span></div><div class="side"><span class="muted">Total de gastos</span><b>${money(total)}</b>${diff ? `<span class="muted small">${diff}</span>` : ''}</div></div>
       <div class="split" aria-hidden="true">${parts.filter((p) => p[1] > 0).map((p) => `<i style="--c:${p[2]};flex:${p[1]} 0 0"></i>`).join('')}</div>
       <dl class="parts">${parts.map((p) => `<div><dt style="--c:${p[2]}">${p[0]}</dt><dd>${money(p[1])} <span class="muted small" style="font-weight:400">${share(p[1], base)}</span></dd></div>`).join('')}</dl>
@@ -757,6 +757,53 @@ function divisionCard() {
   return `<section class="panel"><div class="head"><h2>Limites do seu salário</h2><button class="link" data-tab="planejar" aria-label="Ver limites, divisão ${splitName()}">${splitName()}</button></div>${splitAlert(rows)}
     <ul class="split-cards">${rows.map((r) => `<li><span class="muted">${GROUPS[r.k][1]}, ${r.k === 'guardar' ? 'mínimo de' : 'até'} ${r.goal}%</span><b>${money(r.target)}</b>${splitBar(r, Math.max(r.value, r.target, 1))}<span class="small ${isOver(r) ? 'late' : r.k === 'guardar' && r.value >= r.target ? 'free' : 'muted'}">${r.k === 'guardar' ? 'Guardado' : 'Usado'}: ${money(r.value)}</span></li>`).join('')}</ul></section>`;
 }
+
+// ---------- fechamento do mês ----------
+// A meta com prazo mais próximo; sem ela, a reserva de emergência.
+function objective() {
+  const open = S.goals.filter((g) => g.saved < g.target);
+  return open.filter((g) => g.deadline).sort((a, b) => a.deadline.localeCompare(b.deadline))[0] || open.find((g) => g.reserve_months) || open[0];
+}
+// Quanto cada categoria mudou em relação ao mês anterior, das que mais subiram para as que mais caíram.
+function changes(s, m) {
+  const before = addMonths(m, -1), diff = new Map();
+  if (!s.byCategory.some((r) => r.month === before)) return [];
+  for (const r of s.byCategory) if (r.month === m || r.month === before) diff.set(r.category_id, (diff.get(r.category_id) || 0) + (r.month === m ? r.total : -r.total));
+  return [...diff].filter(([, v]) => v).sort((a, b) => b[1] - a[1]);
+}
+async function closingForm(m) {
+  const s = await api('GET', `state?month=${m}`), d = $('#dialog'), t = s.months.find((x) => x.month === m), left = t.entrada - t.gasto;
+  const saved = sum(s.tx.filter((x) => x.kind === 'gasto' && groupOfTx(x) === 'guardar')), over = [...overLimits(s)].filter(([k]) => k.startsWith(m));
+  const diff = changes(s, m), up = diff.filter(([, v]) => v > 0).slice(0, 3), down = diff.filter(([, v]) => v < 0).reverse().slice(0, 3);
+  const bills = s.tx.filter((x) => x.kind === 'gasto' && !x.paid && !x.card_id), cards = s.invoices.filter((i) => i.month === m && i.open > 0);
+  const n = bills.length + cards.length, owed = sum(bills) + cards.reduce((a, i) => a + i.open, 0), goal = objective();
+  const names = (xs) => xs.map(([id, v]) => `${esc(catName(id))} ${money(Math.abs(v))}`).join(', ');
+  const facts = [
+    point('shield', saved ? `Você guardou ${money(saved)}` : 'Nada foi guardado', saved ? (t.entrada ? `${share(saved, t.entrada)} do que entrou.` : 'Mesmo sem entradas no mês.') : 'Conta o que foi lançado com o tipo Guardar.'),
+    ...(!splitParts() || !t.entrada ? [] : [over.length ? point('alert', 'Passou do limite', `${over.map(([k, v], i) => `${i ? 'os' : 'Os'} ${groupText[k.slice(8)]} em ${money(v)}`).join(' e ')}.`) : point('check', 'Dentro dos limites', `Os gastos essenciais e pessoais couberam na divisão ${splitName()}.`)]),
+    ...(up.length ? [point('chart', `Subiram em relação a ${mName(addMonths(m, -1))}`, `${names(up)} a mais.`)] : []),
+    ...(down.length ? [point('down', `Caíram em relação a ${mName(addMonths(m, -1))}`, `${names(down)} a menos.`)] : []),
+    ...(n ? [point('list', n === 1 ? 'Ficou 1 conta em aberto' : `Ficaram ${n} contas em aberto`, `Total de ${money(owed)}.`)] : []),
+  ];
+  localStorage.setItem('gastos-fechou', m);
+  render();
+  if (d.open) d.close();
+  if ($('#toast', d)) document.body.append($('#toast'));
+  d.innerHTML = `<form method="dialog"><header><h2 id="dtitle">Fechamento de ${mYear(m)}</h2><button aria-label="Fechar">${ic('x')}</button></header>
+    <div class="wide stat"><span class="muted">${left < 0 ? 'Faltou' : 'Sobrou'}</span><b style="font-size:32px">${money(Math.abs(left))}</b><span class="muted small">Entraram ${money(t.entrada)} e saíram ${money(t.gasto)}.</span></div>
+    <div class="wide news">${points(...facts)}</div>
+    <div class="actions wide">${left > 0 && goal ? `<button type="button" data-act="keepLeft" data-goal="${goal.id}" data-cents="${left}">Guardar a sobra</button>` : ''}<button class="primary">Entendi</button></div></form>`;
+  d.showModal();
+}
+// Convida a ver o mês que acabou, nos 10 primeiros dias do seguinte.
+function closingNote() {
+  const now = S.today.slice(0, 7), last = addMonths(now, -1), had = S.months.find((x) => x.month === last);
+  if (month !== now || Number(S.today.slice(8)) > 10 || localStorage.getItem('gastos-fechou') === last) return '';
+  if (!(had ? had.entrada || had.gasto : S.byCategory.some((r) => r.month === last))) return '';
+  const name = mName(last);
+  return `<section class="panel next"><div class="grow"><h2>${name[0].toUpperCase() + name.slice(1)} terminou</h2><p class="muted">Veja quanto sobrou e o que mudou.</p></div><div class="actions"><button class="link" data-act="skipClosing" data-closed="${last}">Agora não</button><button class="primary" data-act="closing" data-closed="${last}">Ver fechamento</button></div></section>`;
+}
+const closingBar = () => (month < S.today.slice(0, 7) ? `<section class="panel next"><div class="grow"><h2>Fechamento de ${mName(month)}</h2><p class="muted">Quanto sobrou e o que mudou no mês.</p></div><button data-act="closing" data-closed="${month}">Ver fechamento</button></section>` : '');
 
 // ---------- dicas ----------
 // Endereços conferidos em dezembro de 2026.
@@ -1339,9 +1386,9 @@ function goalForm(g) {
     buttons: g ? [{ label: 'Excluir', danger: true, done: 'Excluído.', run: () => api('DELETE', `goals/${g.id}`) }] : [],
   });
 }
-function moveForm(g) {
+function moveForm(g, value) {
   const move = (sign) => (f) => api('POST', `goals/${g.id}/move`, { delta: sign * cents(f.amount) });
-  openForm({ title: esc(g.name), submit: 'Guardar', body: field(`Valor (R$). Você já tem ${money(g.saved)}`, amount(), 'wide'), save: move(1), buttons: [{ label: 'Retirar', run: move(-1) }], done: 'Meta atualizada.' });
+  openForm({ title: esc(g.name), submit: 'Guardar', body: field(`Valor (R$). Você já tem ${money(g.saved)}`, amount(value), 'wide'), save: move(1), buttons: [{ label: 'Retirar', run: move(-1) }], done: 'Meta atualizada.' });
 }
 
 const ACTS = {
@@ -1351,6 +1398,8 @@ const ACTS = {
   snooze: () => { localStorage.setItem('gastos-adiar', String(Date.now() + 7 * 864e5)); render(); },
   clear: () => { Object.assign(filter, { q: '', cat: '', kind: '' }); render(); },
   skipStep: () => { localStorage.setItem('gastos-pulei', JSON.stringify([...skipped(), nextStep()[1]])); render(); },
+  closing: (d) => guard(closingForm(d.closed)), skipClosing: (d) => { localStorage.setItem('gastos-fechou', d.closed); render(); },
+  keepLeft: (d) => { $('#dialog').close(); moveForm(S.goals.find((g) => g.id === Number(d.goal)), Number(d.cents)); },
   rule: () => ruleForm(), salary: () => salaryForm(),
   account: () => accountForm(), card: () => cardForm(), transfer: transferForm,
   recurring: () => recurringForm(), category: () => categoryForm(), goal: () => goalForm(),
