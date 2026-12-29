@@ -218,6 +218,17 @@ const Banco = (() => {
     }).sort((a, b) => a.end.localeCompare(b.end) || b.amount - a.amount);
   }
 
+  // O uso mais recente de cada descrição, para sugerir ao lançar. Os fixos ficam de fora: já aparecem sozinhos.
+  function recent(rows) {
+    const seen = new Map();
+    for (const t of rows) {
+      if (t.recurring_id !== null) continue;
+      const k = `${t.kind} ${t.description.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()}`;
+      if (!seen.has(k)) seen.set(k, { kind: t.kind, description: t.description, category_id: t.category_id, bucket: t.bucket, method: t.method, account_id: t.account_id, card_id: t.card_id });
+      if (seen.size === 200) break;
+    }
+    return [...seen.values()];
+  }
   function state(d, m) {
     const year = m.slice(0, 4), now = today(), before = addMonths(`${year}-01`, -1);
     const months = Array.from({ length: 12 }, (_, i) => ({ month: `${year}-${pad(i + 1)}`, entrada: 0, gasto: 0 }));
@@ -254,6 +265,7 @@ const Banco = (() => {
       // O mesmo gasto separado também pelo tipo escolhido no lançamento, para os limites do salário.
       byGroup: [...groups.values()].sort(by('month', 'category_id', 'bucket')),
       installments: installments(d),
+      recent: recent([...d.tx].sort(by('id')).reverse()),
       unassigned: d.tx.filter((t) => !t.paid && t.account_id === null && t.card_id === null).length,
       recurring: [...d.recurring].sort(by('kind', 'day', 'id')),
       goals: [...d.goals].sort(by('id')),

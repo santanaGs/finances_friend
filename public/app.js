@@ -660,9 +660,10 @@ function meter(id, v, max, total) {
 }
 
 const groupTag = (t) => { if (t.kind !== 'gasto') return ''; const g = groupOfTx(t); return `<span class="tag ${g}">${GROUPS[g][1]}</span>`; };
+// Sem acentos e sem maiúsculas, para comparar textos.
+const plain = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 function drawTx() {
   $('#fkind').value = filter.kind; $('#fcat').value = filter.cat;
-  const plain = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   const rows = S.tx.filter((t) => plain(t.description).includes(plain(filter.q)) && (!filter.kind || t.kind === filter.kind)
     && (!filter.cat || String(t.category_id ?? 'none') === filter.cat));
   const byDay = new Map();
@@ -1064,7 +1065,46 @@ const bucketOfForm = (f) => (f.kind === 'gasto' && f.bucket && f.bucket !== grou
 const common = (f) => ({ bucket: bucketOfForm(f), kind: f.kind, description: f.description, amount: cents(f.amount), category_id: f.category_id ? Number(f.category_id) : null, method: f.method, ...sourceOf(f.source) });
 
 const undoDelete = { label: 'Desfazer', run: () => api('POST', 'tx/0/undo').then(load) };
+// Sugere o que já foi lançado enquanto a pessoa digita. "own" guarda os campos que ela mudou: esses não são trocados.
+function suggest(form, own) {
+  const box = $('#sugs', form);
+  let found = [], filling = false;
+  const has = (el, v) => [...el.options].some((o) => o.value === v);
+  const set = (el, v) => { el.value = v; for (const type of ['input', 'change']) el.dispatchEvent(new Event(type, { bubbles: true })); };
+  const draw = () => {
+    const q = plain(form.description.value.trim());
+    const at = (r) => { const d = plain(r.description); return d.startsWith(q) ? 0 : d.includes(` ${q}`) ? 1 : d.includes(q) ? 2 : 3; };
+    found = q.length < 2 ? [] : S.recent.filter((r) => r.kind === form.kind.value && at(r) < 3).sort((a, b) => at(a) - at(b)).slice(0, 4);
+    box.hidden = !found.length;
+    box.innerHTML = found.map((r, i) => `<button type="button" data-sug="${i}"><b>${esc(r.description)}</b><span class="muted small">${esc([catName(r.category_id), sourceName(r)].filter(Boolean).join(', '))}</span></button>`).join('');
+  };
+  form.addEventListener('change', (e) => { if (!filling) own.add(e.target.name); if (e.target.name === 'kind') draw(); });
+  form.description.addEventListener('input', draw);
+  box.addEventListener('click', (e) => {
+    const r = found[e.target.closest('[data-sug]')?.dataset.sug];
+    if (!r) return;
+    filling = true;
+    form.description.value = r.description;
+    showError(form.description);
+    const cat = String(r.category_id ?? '');
+    if (!own.has('category_id') && has(form.category_id, cat)) {
+      if (!own.has('bucket')) delete form.dataset.bucket;
+      set(form.category_id, cat);
+      if (r.bucket && !own.has('bucket')) { form.bucket.value = r.bucket; form.dataset.bucket = '1'; }
+    }
+    // Crédito sem cartão é de um cartão que foi excluído: mantém o que está na tela.
+    const source = r.card_id ? `c${r.card_id}` : r.account_id ? `a${r.account_id}` : '';
+    if (!own.has('source') && !own.has('method') && has(form.source, source) && (r.card_id || r.method !== 'Crédito')) {
+      set(form.source, source);
+      if (!r.card_id && has(form.method, r.method)) set(form.method, r.method);
+    }
+    filling = false;
+    box.hidden = true;
+    (form.amount.value ? form.description : form.amount).focus();
+  });
+}
 function txForm(t, cardId) {
+  const own = new Set(cardId ? ['source'] : []);
   const day = cardId || month === S.today.slice(0, 7) ? S.today : `${month}-01`;
   const x = t || { kind: 'gasto', date: day, method: 'Pix', paid: day <= S.today, card_id: cardId, account_id: cardId ? null : S.accounts[0]?.id };
   const save = (f) => {
@@ -1076,6 +1116,7 @@ function txForm(t, cardId) {
     done: (f) => (sourceOf(f.source).card_id && f.invoice ? `Lançamento salvo na fatura de ${mYear(f.invoice)}.` : 'Lançamento salvo.'),
     body: kindPick(x.kind) + field('Valor (R$)', amount(x.amount)) + field(`<span id="datel">Data</span>`, input('date', x.date, `type="date" ${req('Informe a data.')}`))
       + field('Descrição', input('description', x.description, `maxlength="120" autocomplete="off" ${req('Dê um nome, como Supermercado.')}`), 'wide')
+      + (t ? '' : '<div class="wide sugs" id="sugs" role="group" aria-label="Usar um lançamento parecido" hidden></div>')
       + field('Categoria', `<select name="category_id">${catOptions(x.kind, x.category_id)}</select>`) + field('Conta ou cartão', sourcePick(x))
       + bucketPick(x, t?.parcels ? 'Vale para todas as parcelas.' : t?.recurring_id ? 'Vale só para este mês. Para mudar todos, edite em Fixos.' : '')
       + methodField(x.method) + field('<span id="invl">Fatura que vence em</span>', input('invoice', x.card_id && t ? t.month : '', `type="month" ${req('Escolha o mês da fatura.')}`))
@@ -1085,7 +1126,7 @@ function txForm(t, cardId) {
     save,
     buttons: t ? [{ label: 'Excluir', danger: true, undo: undoDelete, done: `${t.description}: excluído.`, run: () => api('DELETE', `tx/${t.id}`) },
       ...(t.parcels && t.parcel < t.parcels ? [{ label: 'Excluir esta e as próximas', danger: true, undo: undoDelete, done: 'Parcelas excluídas.', run: () => api('DELETE', `tx/${t.id}`, { following: true }) }] : [])]
-      : [{ label: 'Salvar e lançar outro', run: (f) => save(f), keep: (el) => { el.amount.value = ''; el.description.value = ''; delete el.dataset.bucket; syncBucket(el); if (Number(el.start.value) > 1) { el.date.value = x.date; delete el.dataset.own; } el.plan.value = 'vista'; el.parcels.value = 2; el.start.value = 1; el.plan[0].dispatchEvent(new Event('change', { bubbles: true })); el.amount.focus(); } }],
+      : [{ label: 'Salvar e lançar outro', run: (f) => save(f), keep: (el) => { el.amount.value = ''; el.description.value = ''; $('#sugs', el).hidden = true; own.delete('category_id'); own.delete('bucket'); delete el.dataset.bucket; syncBucket(el); if (Number(el.start.value) > 1) { el.date.value = x.date; delete el.dataset.own; } el.plan.value = 'vista'; el.parcels.value = 2; el.start.value = 1; el.plan[0].dispatchEvent(new Event('change', { bubbles: true })); el.amount.focus(); } }],
   });
   if (x.bucket) form.dataset.bucket = '1';
   const plan = () => !t && form.plan.value === 'parcelado';
@@ -1118,6 +1159,7 @@ function txForm(t, cardId) {
   linkCredit(form);
   form.date.addEventListener('change', () => syncCard(true));
   if (!t) {
+    suggest(form, own);
     // Sem data informada pela pessoa, recua a data para a parcela escolhida cair no mês atual.
     const shiftDate = () => { if (!form.dataset.own) form.date.value = dateIn(addMonths(x.date.slice(0, 7), 1 - start()), Number(x.date.slice(8))); };
     form.date.addEventListener('change', () => { form.dataset.own = '1'; });
